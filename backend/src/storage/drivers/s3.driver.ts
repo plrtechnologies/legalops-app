@@ -50,6 +50,14 @@ export class S3StorageDriver implements StorageDriver {
     );
   }
 
+  async download(storagePath: string): Promise<Buffer> {
+    const res = await this.client.send(
+      new GetObjectCommand({ Bucket: this.bucket, Key: storagePath }),
+    );
+    if (!res.Body) throw new Error(`Empty object: ${storagePath}`);
+    return Buffer.from(await res.Body.transformToByteArray());
+  }
+
   async delete(storagePath: string): Promise<void> {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: storagePath }));
   }

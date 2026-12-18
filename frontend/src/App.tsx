@@ -8,6 +8,7 @@ import DashboardPage from './pages/dashboard/DashboardPage';
 import OpinionRequestsListPage from './pages/opinion-requests/OpinionRequestsListPage';
 import OpinionRequestDetailPage from './pages/opinion-requests/OpinionRequestDetailPage';
 import OpinionsPage from './pages/opinions/OpinionsPage';
+import SavedDraftsPage from './pages/opinions/SavedDraftsPage';
 import TenantSettingsPage from './pages/admin/TenantSettingsPage';
 import UsersPage from './pages/admin/UsersPage';
 import BankClientsPage from './pages/admin/BankClientsPage';
@@ -127,6 +128,14 @@ export default function App() {
               element={
                 <ProtectedRoute requiredRoles={['super_admin', 'firm_admin', 'senior_advocate', 'panel_advocate', 'paralegal']}>
                   <OpinionRequestDetailPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="opinion-requests/:id/saved-drafts"
+              element={
+                <ProtectedRoute requiredRoles={['super_admin', 'firm_admin', 'senior_advocate', 'panel_advocate']}>
+                  <SavedDraftsPage />
                 </ProtectedRoute>
               }
             />

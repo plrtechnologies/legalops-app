@@ -38,6 +38,7 @@ export class DocumentsController {
     @Param('opinionRequestId') opinionRequestId: string,
     @UploadedFile() file: Express.Multer.File,
     @Body('documentType', new ParseEnumPipe(DocumentType)) documentType: DocumentType,
+    @Body('documentLabel') documentLabel?: string,
   ) {
     const user = req.user as User;
     return this.service.upload(
@@ -47,6 +48,7 @@ export class DocumentsController {
       documentType,
       user.id,
       this.audit(req, user),
+      documentLabel,
     );
   }
 
@@ -65,7 +67,13 @@ export class DocumentsController {
   }
 
   @Delete(':id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FIRM_ADMIN, UserRole.SENIOR_ADVOCATE)
+  @Roles(
+    UserRole.SUPER_ADMIN,
+    UserRole.FIRM_ADMIN,
+    UserRole.SENIOR_ADVOCATE,
+    UserRole.PANEL_ADVOCATE,
+    UserRole.PARALEGAL,
+  )
   remove(@Req() req: ExpressRequest, @Param('id') id: string) {
     const user = req.user as User;
     return this.service.remove(user.tenantId, id, this.audit(req, user));

@@ -57,6 +57,9 @@ export class Document {
   @Column({ type: 'enum', enum: DocumentType, default: DocumentType.OTHER })
   documentType: DocumentType;
 
+  @Column({ nullable: true })
+  documentLabel: string;
+
   @Column({ type: 'enum', enum: DocumentStatus, default: DocumentStatus.PENDING })
   status: DocumentStatus;
 

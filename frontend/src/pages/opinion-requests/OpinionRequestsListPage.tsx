@@ -87,11 +87,12 @@ export default function OpinionRequestsListPage() {
         loanAmount: values.loanAmount != null ? String(values.loanAmount) : undefined,
         dueDate: values.dueDate ? dayjs(values.dueDate as string).format('YYYY-MM-DD') : undefined,
       }),
-    onSuccess: () => {
+    onSuccess: (response) => {
       qc.invalidateQueries({ queryKey: ['opinion-requests'] });
       setCreateOpen(false);
       form.resetFields();
-      message.success('Opinion request created');
+      const reference = response.data?.referenceNumber;
+      message.success(reference ? `Request ${reference} created` : 'Opinion request created');
     },
     onError: () => message.error('Could not create request'),
   });
@@ -155,14 +156,22 @@ export default function OpinionRequestsListPage() {
         title="New opinion request"
         open={createOpen}
         onCancel={() => setCreateOpen(false)}
-        onOk={() => form.submit()}
-        confirmLoading={createMutation.isPending}
+        footer={[
+          <Button key="cancel" onClick={() => setCreateOpen(false)}>
+            Cancel
+          </Button>,
+          <Button
+            key="save"
+            type="primary"
+            loading={createMutation.isPending}
+            onClick={() => form.submit()}
+          >
+            Save
+          </Button>,
+        ]}
         width={560}
       >
         <Form form={form} layout="vertical" onFinish={(v) => createMutation.mutate(v)}>
-          <Form.Item name="referenceNumber" label="Reference number" rules={[{ required: true }]}>
-            <Input placeholder="e.g. OP-2026-0001" />
-          </Form.Item>
           <Form.Item name="bankClientId" label="Bank client" rules={[{ required: true }]}>
             <Select
               placeholder="Select bank"
@@ -198,15 +207,20 @@ export default function OpinionRequestsListPage() {
           <Form.Item name="branchCode" label="Branch code">
             <Input />
           </Form.Item>
-          <Form.Item name="templateId" label="Opinion template (optional)">
+          <Form.Item
+            name="templateId"
+            label="Opinion template"
+            rules={[{ required: true, message: 'Select an opinion template' }]}
+          >
             <Select
-              allowClear
-              placeholder="Default from bank client"
+              placeholder={bankClientIdWatch ? 'Select template' : 'Select bank first'}
               disabled={!bankClientIdWatch}
               options={templates.map((t: { id: string; name: string }) => ({
                 value: t.id,
                 label: t.name,
               }))}
+              showSearch
+              optionFilterProp="label"
             />
           </Form.Item>
           <Form.Item name="priority" label="Priority" initialValue="NORMAL">
