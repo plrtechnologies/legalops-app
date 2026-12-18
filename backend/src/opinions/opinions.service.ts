@@ -2,8 +2,9 @@ import { Injectable, NotFoundException, BadRequestException, Optional } from '@n
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Opinion, OpinionStatus } from './entities/opinion.entity';
-import { OpinionRequest } from '../opinion-requests/entities/opinion-request.entity';
-import { IsOptional, IsString } from 'class-validator';
+import { OpinionRequest, OpinionRequestStatus } from '../opinion-requests/entities/opinion-request.entity';
+import { OpinionRequestsService } from '../opinion-requests/opinion-requests.service';
+import { IsOptional, IsString, IsObject } from 'class-validator';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import type { AuditContext } from '../audit-logs/audit-context';
@@ -14,6 +15,7 @@ export class CreateOpinionDto {
   @IsOptional() @IsString() encumbranceAnalysis?: string;
   @IsOptional() @IsString() riskObservations?: string;
   @IsOptional() @IsString() finalOpinion?: string;
+  @IsOptional() @IsObject() content?: Record<string, unknown>;
 }
 
 export class AddReviewCommentDto {
@@ -26,6 +28,7 @@ export class OpinionsService {
     @InjectRepository(Opinion) private readonly repo: Repository<Opinion>,
     @InjectRepository(OpinionRequest) private readonly opinionRequestRepo: Repository<OpinionRequest>,
     private readonly auditLogs: AuditLogsService,
+    private readonly opinionRequests: OpinionRequestsService,
     @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
@@ -51,6 +54,12 @@ export class OpinionsService {
       userEmail: audit.userEmail,
       ipAddress: audit.ipAddress,
     });
+    await this.opinionRequests.applyWorkflowStatus(
+      tenantId,
+      opinionRequestId,
+      OpinionRequestStatus.OPINION_DRAFTED,
+      audit,
+    );
     return saved;
   }
 
@@ -71,7 +80,9 @@ export class OpinionsService {
 
   async update(tenantId: string, id: string, dto: CreateOpinionDto, audit: AuditContext): Promise<Opinion> {
     const o = await this.findOne(tenantId, id);
-    if (o.status === OpinionStatus.ISSUED) throw new BadRequestException('Cannot edit issued opinion');
+    if (o.status !== OpinionStatus.DRAFT) {
+      throw new BadRequestException('This draft is locked and cannot be edited');
+    }
     const fields = (Object.keys(dto) as (keyof CreateOpinionDto)[]).filter((k) => dto[k] !== undefined);
     Object.assign(o, dto);
     const saved = await this.repo.save(o);
@@ -85,11 +96,20 @@ export class OpinionsService {
       userEmail: audit.userEmail,
       ipAddress: audit.ipAddress,
     });
+    await this.opinionRequests.applyWorkflowStatus(
+      tenantId,
+      o.opinionRequestId,
+      OpinionRequestStatus.OPINION_DRAFTED,
+      audit,
+    );
     return saved;
   }
 
   async submitForReview(tenantId: string, id: string, audit: AuditContext): Promise<Opinion> {
     const o = await this.findOne(tenantId, id);
+    if (o.status !== OpinionStatus.DRAFT) {
+      throw new BadRequestException('Only a saved draft can be submitted for review');
+    }
     const previous = o.status;
     o.status = OpinionStatus.SUBMITTED_FOR_REVIEW;
     const saved = await this.repo.save(o);
@@ -104,6 +124,12 @@ export class OpinionsService {
       userEmail: audit.userEmail,
       ipAddress: audit.ipAddress,
     });
+    await this.opinionRequests.applyWorkflowStatus(
+      tenantId,
+      o.opinionRequestId,
+      OpinionRequestStatus.UNDER_REVIEW,
+      audit,
+    );
     return saved;
   }
 
@@ -150,6 +176,13 @@ export class OpinionsService {
     // Trigger notifications (fire-and-forget)
     this.notifications?.onOpinionIssued(saved).catch(() => {});
 
+    await this.opinionRequests.applyWorkflowStatus(
+      tenantId,
+      o.opinionRequestId,
+      OpinionRequestStatus.FINAL,
+      audit,
+    );
+
     return saved;
   }
 
@@ -161,6 +194,9 @@ export class OpinionsService {
     audit: AuditContext,
   ): Promise<Opinion> {
     const o = await this.findOne(tenantId, id);
+    if (o.status !== OpinionStatus.SUBMITTED_FOR_REVIEW) {
+      throw new BadRequestException('Observations can only be added while the draft is under review');
+    }
     const previousStatus = o.status;
     const comments = o.reviewComments ?? [];
     comments.push({ userId, comment: dto.comment, createdAt: new Date().toISOString() });
@@ -178,6 +214,13 @@ export class OpinionsService {
       userEmail: audit.userEmail,
       ipAddress: audit.ipAddress,
     });
+    await this.opinionRequests.applyWorkflowStatus(
+      tenantId,
+      o.opinionRequestId,
+      OpinionRequestStatus.OPINION_DRAFTED,
+      audit,
+      { allowRegress: true },
+    );
     return saved;
   }
 }

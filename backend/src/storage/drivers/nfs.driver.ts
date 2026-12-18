@@ -33,6 +33,10 @@ export class NfsStorageDriver implements StorageDriver {
     return `/files/${storagePath.replace(this.basePath + '/', '')}`;
   }
 
+  async download(storagePath: string): Promise<Buffer> {
+    return fs.readFile(storagePath);
+  }
+
   async delete(storagePath: string): Promise<void> {
     await fs.unlink(storagePath);
   }

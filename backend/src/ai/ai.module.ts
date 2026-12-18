@@ -7,9 +7,15 @@ import { OpinionTemplate } from '../opinion-templates/entities/opinion-template.
 import { Tenant } from '../tenants/entities/tenant.entity';
 import { AiService } from './ai.service';
 import { TranslationService } from './translation/translation.service';
+import { OpinionRequestsModule } from '../opinion-requests/opinion-requests.module';
+import { StorageModule } from '../storage/storage.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Opinion, OpinionRequest, Document, OpinionTemplate, Tenant])],
+  imports: [
+    TypeOrmModule.forFeature([Opinion, OpinionRequest, Document, OpinionTemplate, Tenant]),
+    OpinionRequestsModule,
+    StorageModule,
+  ],
   providers: [AiService, TranslationService],
   exports: [AiService, TranslationService],
 })
