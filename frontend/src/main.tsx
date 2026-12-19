@@ -11,15 +11,18 @@ const queryClient = new QueryClient({
 });
 
 async function bootstrap() {
+
+  console.log("bootstrap started"); // 👈 Add only this line
   const { setUser, setLoading } = useAuthStore.getState();
 
   try {
     const authenticated = await keycloak.init({
       onLoad: 'check-sso',
+      //onLoad: 'login-required',//add only this line
       silentCheckSsoRedirectUri: window.location.origin + '/silent-check-sso.html',
       pkceMethod: 'S256',
     });
-
+//console.log("authenticated =", authenticated);// 👈 Add only this line
     if (authenticated && keycloak.tokenParsed) {
       const t = keycloak.tokenParsed as Record<string, any>;
       const roles = (t['realm_access']?.roles ?? []) as string[];
