@@ -42,6 +42,14 @@ export class UsersController {
     return this.service.update(user.tenantId, id, dto);
   }
 
+  @Post(':id/reset-password')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FIRM_ADMIN)
+  async resetPassword(@Req() req: ExpressRequest, @Param('id') id: string) {
+    const user = req.user as User;
+    await this.service.resetPassword(user.tenantId, id);
+    return { message: 'Password reset email sent' };
+  }
+
   @Patch(':id/deactivate')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FIRM_ADMIN)
   deactivate(@Req() req: ExpressRequest, @Param('id') id: string) {

@@ -147,6 +147,17 @@ export interface AuditLogsListResponse {
   total: number;
 }
 
+export interface ManagedUser {
+  id: string;
+  keycloakId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: string;
+  isActive: boolean;
+  lastLoginAt?: string | null;
+}
+
 export const reportsApi = {
   auditLogs: (params: {
     from?: string;
@@ -168,9 +179,10 @@ export const dashboardApi = {
 };
 
 export const usersApi = {
-  list: () => api.get('/api/v1/users'),
+  list: () => api.get<ManagedUser[]>('/api/v1/users'),
   get: (id: string) => api.get(`/api/v1/users/${id}`),
   create: (data: Record<string, unknown>) => api.post('/api/v1/users', data),
   update: (id: string, data: Record<string, unknown>) => api.patch(`/api/v1/users/${id}`, data),
   deactivate: (id: string) => api.patch(`/api/v1/users/${id}/deactivate`),
+  resetPassword: (id: string) => api.post(`/api/v1/users/${id}/reset-password`),
 };

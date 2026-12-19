@@ -279,9 +279,11 @@ Firm admins can manage their tenant's users:
 
 1. Navigate to **Users** in the sidebar
 2. View all users: name, email, role, active status, last login
-3. **Add User**: Provide Keycloak ID, email, name, and assign role
-4. **Edit User**: Change role, first/last name, activate/deactivate
-5. **Deactivate**: Soft-disable a user's access
+3. **Add User**: Provide Keycloak ID, email, name, role, and status; duplicate emails are checked before submission
+4. **Edit User**: Change role, first/last name, or select Active/Inactive status
+5. **Role changes**: The selected role is synchronized to the user's Keycloak realm role mappings
+6. **Reset password**: Send the user a Keycloak password-reset email (the realm must have email configured)
+7. **Deactivate**: Set a user's status to Inactive to block access
 
 ### Available Roles
 
