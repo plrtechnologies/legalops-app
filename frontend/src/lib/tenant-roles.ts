@@ -20,3 +20,20 @@ export function canManageUsers(roles: string[] | undefined): boolean {
   if (!roles?.length) return false;
   return USER_MANAGEMENT_ROLES.some((r) => roles.includes(r));
 }
+
+
+/** Roles allowed to delete Bank Clients. */
+export const BANK_CLIENT_DELETE_ROLES = [
+  'super_admin',
+  'firm_admin',
+] as const;
+
+export function canDeleteBankClients(
+  roles: string[] | undefined
+): boolean {
+  if (!roles?.length) return false;
+
+  return BANK_CLIENT_DELETE_ROLES.some((role) =>
+    roles.includes(role)
+  );
+}

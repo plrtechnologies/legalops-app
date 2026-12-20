@@ -11,6 +11,8 @@ export class CreateBankClientDto {
   @IsOptional() @IsString() contactName?: string;
   @IsOptional() @IsString() contactEmail?: string;
   @IsOptional() @IsString() contactPhone?: string;
+  @IsOptional() @IsBoolean() notifyBankOnCompletion?: boolean;
+  @IsOptional() @IsBoolean() notifyEndCustomerOnCompletion?: boolean;
   @IsOptional() @IsString() address?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
 }
@@ -21,6 +23,8 @@ export class UpdateBankClientDto {
   @IsOptional() @IsString() contactName?: string;
   @IsOptional() @IsString() contactEmail?: string;
   @IsOptional() @IsString() contactPhone?: string;
+  @IsOptional() @IsBoolean() notifyBankOnCompletion?: boolean;
+  @IsOptional() @IsBoolean() notifyEndCustomerOnCompletion?: boolean;
   @IsOptional() @IsString() address?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
 }
