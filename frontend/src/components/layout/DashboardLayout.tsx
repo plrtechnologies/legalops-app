@@ -32,7 +32,7 @@ export default function DashboardLayout() {
   const menuItems: MenuProps['items'] = useMemo(() => {
     const items: MenuProps['items'] = [
       { key: '/dashboard', icon: <DashboardOutlined />, label: 'Dashboard' },
-      { key: '/opinion-requests', icon: <FolderOutlined />, label: 'Opinion Requests' },
+   //   { key: '/opinion-requests', icon: <FolderOutlined />, label: 'Opinion Requests' },
     ];
     if (isFirmAdmin) {
       items.push({
@@ -40,6 +40,11 @@ export default function DashboardLayout() {
         icon: <BankOutlined />,
         label: 'Bank Clients',
       });
+      items.push({
+    key: '/opinion-requests',
+    icon: <FolderOutlined />,
+    label: 'Opinion Requests',
+  });
       items.push({
         key: '/admin/users',
         icon: <TeamOutlined />,
