@@ -206,7 +206,7 @@ export class OnboardingService {
           <li>Change your temporary password when prompted</li>
           <li>Go to <strong>Tenant Settings</strong> to upload your firm's logo and configure branding</li>
           <li>Add your <strong>Bank Clients</strong> and configure opinion templates</li>
-          <li>Invite your team members via <strong>User Management</strong></li>
+          <li>Invite your team members via <strong></strong></li>
         </ol>
 
         <p>If you have any questions, please contact our support team.</p>
