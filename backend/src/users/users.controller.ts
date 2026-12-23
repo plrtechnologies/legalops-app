@@ -6,6 +6,8 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { User, UserRole } from './entities/user.entity';
 import { UsersService, CreateUserDto, UpdateUserDto } from './users.service';
+import type { AuditContext } from '../audit-logs/audit-context';
+
 
 @ApiTags('Users')
 @ApiBearerAuth()
@@ -31,21 +33,42 @@ export class UsersController {
   @Post()
   @Roles(UserRole.SUPER_ADMIN, UserRole.FIRM_ADMIN)
   create(@Req() req: ExpressRequest, @Body() dto: CreateUserDto) {
-    const user = req.user as User;
-    return this.service.create(user.tenantId, dto);
-  }
+  const user = req.user as User;
+
+  const audit: AuditContext = {
+    userId: user.id,
+    userEmail: user.email,
+    ipAddress: req.ip,
+  };
+
+  return this.service.create(user.tenantId, dto, audit);
+}
 
   @Patch(':id')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FIRM_ADMIN)
   update(@Req() req: ExpressRequest, @Param('id') id: string, @Body() dto: UpdateUserDto) {
-    const user = req.user as User;
-    return this.service.update(user.tenantId, id, dto);
-  }
+  const user = req.user as User;
+
+  const audit: AuditContext = {
+    userId: user.id,
+    userEmail: user.email,
+    ipAddress: req.ip,
+  };
+
+  return this.service.update(user.tenantId, id, dto, audit);
+}
 
   @Patch(':id/deactivate')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FIRM_ADMIN)
   deactivate(@Req() req: ExpressRequest, @Param('id') id: string) {
-    const user = req.user as User;
-    return this.service.deactivate(user.tenantId, id);
-  }
+  const user = req.user as User;
+
+  const audit: AuditContext = {
+    userId: user.id,
+    userEmail: user.email,
+    ipAddress: req.ip,
+  };
+
+  return this.service.deactivate(user.tenantId, id, audit);
+}
 }

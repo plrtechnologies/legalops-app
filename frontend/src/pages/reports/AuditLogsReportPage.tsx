@@ -1,3 +1,4 @@
+
 import { useMemo, useState } from 'react';
 import {
   Table,
@@ -20,14 +21,38 @@ import { reportsApi, type AuditLogRow } from '../../services/api';
 const { Title, Text } = Typography;
 
 const ENTITY_TYPES = [
-  { value: 'opinion_request', label: 'Opinion request' },
+  { value: 'opinion_request', label: 'Opinion Request' },
   { value: 'document', label: 'Document' },
   { value: 'opinion', label: 'Opinion' },
   { value: 'tenant', label: 'Tenant' },
+  { value: 'bank_client', label: 'Bank Clients' },
+  { value: 'user', label: 'Users' },
 ];
 
-function jsonPreview(v: Record<string, unknown> | null | undefined): string {
+const ENTITY_LABELS: Record<string, string> = {
+  opinion_request: 'Opinion Request',
+  document: 'Document',
+  opinion: 'Opinion',
+  tenant: 'Tenant',
+  bank_client: 'Bank Clients',
+  user: 'Users',
+};
+
+const ACTION_LABELS: Record<string, string> = {
+  CREATED: 'Created',
+  UPDATED: 'Updated',
+  DELETED: 'Deleted',
+  DEACTIVATED: 'Deactivated',
+  SUBMITTED: 'Submitted',
+  APPROVED: 'Approved',
+  ISSUED: 'Issued',
+};
+
+function jsonPreview(
+  v: Record<string, unknown> | null | undefined,
+): string {
   if (v == null || Object.keys(v).length === 0) return '—';
+
   try {
     return JSON.stringify(v);
   } catch {
@@ -35,10 +60,21 @@ function jsonPreview(v: Record<string, unknown> | null | undefined): string {
   }
 }
 
+function formatEntityType(value: string): string {
+  return ENTITY_LABELS[value] ??
+    value.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function formatAction(value: string): string {
+  return ACTION_LABELS[value.toUpperCase()] ??
+    value.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export default function AuditLogsReportPage() {
   const [form] = Form.useForm();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
+
   const [query, setQuery] = useState<{
     from?: string;
     to?: string;
@@ -66,7 +102,9 @@ export default function AuditLogsReportPage() {
     userId?: string;
   }) => {
     const range = values.range;
+
     setPage(1);
+
     setQuery({
       from: range?.[0]?.startOf('day').toISOString(),
       to: range?.[1]?.endOf('day').toISOString(),
@@ -82,7 +120,10 @@ export default function AuditLogsReportPage() {
         dataIndex: 'createdAt',
         key: 'createdAt',
         width: 180,
-        render: (d: string) => dayjs(d).format('DD MMM YYYY HH:mm:ss'),
+        render: (d: string) =>
+          dayjs(d).isValid()
+            ? dayjs(d).format('DD MMM YYYY HH:mm:ss')
+            : '—',
       },
       {
         title: 'Entity',
@@ -90,9 +131,18 @@ export default function AuditLogsReportPage() {
         width: 200,
         render: (_, row) => (
           <Space direction="vertical" size={0}>
-            <Tag>{row.entityType}</Tag>
-            <Text type="secondary" style={{ fontSize: 12 }} copyable={{ text: row.entityId }}>
-              {row.entityId.slice(0, 8)}…
+            <Tag color="purple">
+              {formatEntityType(row.entityType)}
+            </Tag>
+
+            <Text
+              type="secondary"
+              style={{ fontSize: 12 }}
+              copyable={{ text: row.entityId }}
+            >
+              {row.entityId
+                ? `${row.entityId.slice(0, 8)}…`
+                : '—'}
             </Text>
           </Space>
         ),
@@ -102,7 +152,11 @@ export default function AuditLogsReportPage() {
         dataIndex: 'action',
         key: 'action',
         width: 160,
-        render: (a: string) => <Tag color="blue">{a.replace(/_/g, ' ')}</Tag>,
+        render: (action: string) => (
+          <Tag color="blue">
+            {formatAction(action)}
+          </Tag>
+        ),
       },
       {
         title: 'User',
@@ -110,14 +164,27 @@ export default function AuditLogsReportPage() {
         width: 220,
         render: (_, row) => (
           <Space direction="vertical" size={0}>
-            {row.userEmail ? <Text style={{ fontSize: 13 }}>{row.userEmail}</Text> : null}
-            <Text type="secondary" style={{ fontSize: 12 }} copyable={{ text: row.userId }}>
-              {row.userId}
+            <Text style={{ fontSize: 13 }}>
+              {row.userEmail || 'Unknown user'}
+            </Text>
+
+            <Text
+              type="secondary"
+              style={{ fontSize: 12 }}
+              copyable={row.userId ? { text: row.userId } : false}
+            >
+              {row.userId || '—'}
             </Text>
           </Space>
         ),
       },
-      { title: 'IP', dataIndex: 'ipAddress', key: 'ip', width: 130, render: (ip: string | null) => ip ?? '—' },
+      {
+        title: 'IP',
+        dataIndex: 'ipAddress',
+        key: 'ip',
+        width: 130,
+        render: (ip: string | null) => ip ?? '—',
+      },
       {
         title: 'Details',
         key: 'details',
@@ -125,12 +192,34 @@ export default function AuditLogsReportPage() {
         render: (_, row) => {
           const oldV = jsonPreview(row.oldValues);
           const newV = jsonPreview(row.newValues);
-          const text = [oldV !== '—' ? `old: ${oldV}` : '', newV !== '—' ? `new: ${newV}` : '']
+
+          const text = [
+            oldV !== '—' ? `Old: ${oldV}` : '',
+            newV !== '—' ? `New: ${newV}` : '',
+          ]
             .filter(Boolean)
             .join(' | ');
+
           return (
-            <Tooltip title={<pre style={{ maxWidth: 480, whiteSpace: 'pre-wrap' }}>{text}</pre>}>
-              <Text ellipsis style={{ maxWidth: 320, display: 'block' }}>
+            <Tooltip
+              title={
+                <pre
+                  style={{
+                    maxWidth: 480,
+                    whiteSpace: 'pre-wrap',
+                  }}
+                >
+                  {text}
+                </pre>
+              }
+            >
+              <Text
+                ellipsis
+                style={{
+                  maxWidth: 320,
+                  display: 'block',
+                }}
+              >
                 {text || '—'}
               </Text>
             </Tooltip>
@@ -144,19 +233,28 @@ export default function AuditLogsReportPage() {
   return (
     <>
       <Title level={4} style={{ marginTop: 0 }}>
-        Audit log
+        Audit Logs
       </Title>
-      <Text type="secondary">Compliance trail for your firm (filtered by your tenant).</Text>
+
+      <Text type="secondary">
+        Compliance trail for your firm (filtered by your tenant).
+      </Text>
 
       <Form
         form={form}
         layout="inline"
         onFinish={onSearch}
-        style={{ marginTop: 20, marginBottom: 16, rowGap: 12, flexWrap: 'wrap' }}
+        style={{
+          marginTop: 20,
+          marginBottom: 16,
+          rowGap: 12,
+          flexWrap: 'wrap',
+        }}
       >
         <Form.Item name="range" label="Date range">
           <DatePicker.RangePicker allowEmpty={[true, true]} />
         </Form.Item>
+
         <Form.Item name="entityType" label="Entity type">
           <Select
             allowClear
@@ -165,11 +263,22 @@ export default function AuditLogsReportPage() {
             options={ENTITY_TYPES}
           />
         </Form.Item>
+
         <Form.Item name="userId" label="User ID">
-          <Input placeholder="UUID" style={{ width: 280 }} allowClear />
+          <Input
+            placeholder="UUID"
+            style={{ width: 280 }}
+            allowClear
+          />
         </Form.Item>
+
         <Form.Item>
-          <Button type="primary" htmlType="submit" icon={<SearchOutlined />} loading={isFetching}>
+          <Button
+            type="primary"
+            htmlType="submit"
+            icon={<SearchOutlined />}
+            loading={isFetching}
+          >
             Apply filters
           </Button>
         </Form.Item>
@@ -179,7 +288,7 @@ export default function AuditLogsReportPage() {
         rowKey="id"
         loading={isLoading}
         columns={columns}
-        dataSource={data?.items}
+        dataSource={data?.items ?? []}
         scroll={{ x: 1100 }}
         pagination={{
           current: page,
