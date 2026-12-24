@@ -18,6 +18,7 @@ import ReportsPage from './pages/reports/ReportsPage';
 import WelcomePage from './pages/auth/WelcomePage';
 import RegisterPage from './pages/auth/RegisterPage';
 import { AUDIT_REPORT_ROLES, TENANT_BRANDING_ROLES } from './lib/tenant-roles';
+import { setTenantFavicon } from './lib/tenant-favicon';
 
 function ThemedApp({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -33,12 +34,26 @@ function ThemedApp({ children }: { children: React.ReactNode }) {
     }
   }, [isAuthenticated, loadBranding, clearBranding]);
 
+  useEffect(() => {
+    setTenantFavicon(branding?.faviconUrl);
+  }, [branding?.faviconUrl]);
+
   const raw = branding?.primaryColor?.trim();
   const primary =
     raw && /^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})$/.test(raw) ? raw : '#1677ff';
+  const rawSecondary = branding?.secondaryColor?.trim();
+  const secondary =
+    rawSecondary && /^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})$/.test(rawSecondary)
+      ? rawSecondary
+      : '#52c41a';
 
   return (
-    <ConfigProvider theme={{ algorithm: theme.defaultAlgorithm, token: { colorPrimary: primary } }}>
+    <ConfigProvider
+      theme={{
+        algorithm: theme.defaultAlgorithm,
+        token: { colorPrimary: primary, colorLink: secondary },
+      }}
+    >
       {children}
     </ConfigProvider>
   );

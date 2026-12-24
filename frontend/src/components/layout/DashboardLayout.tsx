@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { Layout, Menu, Button, Avatar, Space, Typography, theme, Image } from 'antd';
+import { Layout, Menu, Button, Avatar, Space, Typography, theme, Image, Modal } from 'antd';
 import {
   DashboardOutlined,
   FolderOutlined,
@@ -137,7 +137,19 @@ export default function DashboardLayout() {
             <Text type="secondary" style={{ fontSize: 12 }}>
               ({user?.role})
             </Text>
-            <Button type="text" icon={<LogoutOutlined />} onClick={logout}>
+            <Button
+              type="text"
+              icon={<LogoutOutlined />}
+              onClick={() =>
+                Modal.confirm({
+                  title: 'Log out?',
+                  content: 'Are you sure you want to log out?',
+                  okText: 'Log out',
+                  cancelText: 'Cancel',
+                  onOk: logout,
+                })
+              }
+            >
               Logout
             </Button>
           </Space>

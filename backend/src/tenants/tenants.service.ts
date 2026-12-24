@@ -221,6 +221,8 @@ export class TenantsService {
       secondaryColor?: string;
       logoUrl?: string;
       faviconUrl?: string;
+      removeLogo?: boolean;
+      removeFavicon?: boolean;
     },
     logoFile: Express.Multer.File | undefined,
     faviconFile: Express.Multer.File | undefined,
@@ -228,12 +230,21 @@ export class TenantsService {
   ): Promise<Tenant> {
     const t = await this.findOne(tenantId);
     const brandingFolder = 'branding';
+    const obsoleteStorageKeys: string[] = [];
 
     if (logoFile) {
       const ext = path.extname(logoFile.originalname) || '.png';
       const filename = `logo-${uuidv4()}${ext}`;
       const { storagePath } = await storage.upload(tenantId, brandingFolder, filename, logoFile.buffer, logoFile.mimetype);
+      if (t.logoStorageKey && t.logoStorageKey !== storagePath) {
+        obsoleteStorageKeys.push(t.logoStorageKey);
+      }
       t.logoStorageKey = storagePath;
+      t.logoUrl = null;
+    } else if (fields.removeLogo || fields.logoUrl !== undefined) {
+      if (t.logoStorageKey) obsoleteStorageKeys.push(t.logoStorageKey);
+      t.logoStorageKey = null;
+      t.logoUrl = fields.removeLogo ? null : fields.logoUrl?.trim() || null;
     }
     if (faviconFile) {
       const ext = path.extname(faviconFile.originalname) || '.ico';
@@ -245,13 +256,23 @@ export class TenantsService {
         faviconFile.buffer,
         faviconFile.mimetype,
       );
+      if (t.faviconStorageKey && t.faviconStorageKey !== storagePath) {
+        obsoleteStorageKeys.push(t.faviconStorageKey);
+      }
       t.faviconStorageKey = storagePath;
+      t.faviconUrl = null;
+    } else if (fields.removeFavicon || fields.faviconUrl !== undefined) {
+      if (t.faviconStorageKey) obsoleteStorageKeys.push(t.faviconStorageKey);
+      t.faviconStorageKey = null;
+      t.faviconUrl = fields.removeFavicon ? null : fields.faviconUrl?.trim() || null;
     }
     if (fields.primaryColor !== undefined) t.primaryColor = fields.primaryColor;
     if (fields.secondaryColor !== undefined) t.secondaryColor = fields.secondaryColor;
-    if (fields.logoUrl !== undefined) t.logoUrl = fields.logoUrl;
-    if (fields.faviconUrl !== undefined) t.faviconUrl = fields.faviconUrl;
 
-    return this.repo.save(t);
+    const savedTenant = await this.repo.save(t);
+    for (const storageKey of obsoleteStorageKeys) {
+      await storage.delete(storageKey);
+    }
+    return savedTenant;
   }
 }

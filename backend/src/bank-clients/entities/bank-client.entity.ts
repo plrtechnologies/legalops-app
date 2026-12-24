@@ -67,10 +67,4 @@ export class BankClient {
 
   @OneToMany(() => OpinionRequest, (r) => r.bankClient)
   opinionRequests: OpinionRequest[];
-
-  @CreateDateColumn()
-  createdAt: Date;
-
-  @UpdateDateColumn()
-  updatedAt: Date;
 }
