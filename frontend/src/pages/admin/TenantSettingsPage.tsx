@@ -100,6 +100,10 @@ function isHexColor(value: string | undefined): value is string {
   return Boolean(value && HEX_COLOR_PATTERN.test(value));
 }
 
+function externalAssetUrl(value: unknown): string | undefined {
+  return typeof value === 'string' && /^https?:\/\//i.test(value) ? value : undefined;
+}
+
 function hexToRgb(hex: string): [number, number, number] {
   return [
     parseInt(hex.slice(1, 3), 16),
@@ -142,8 +146,12 @@ export default function TenantSettingsPage() {
   });
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [faviconFile, setFaviconFile] = useState<File | null>(null);
+  const [logoRemoved, setLogoRemoved] = useState(false);
+  const [faviconRemoved, setFaviconRemoved] = useState(false);
   const [logoList, setLogoList] = useState<UploadFile[]>([]);
   const [faviconList, setFaviconList] = useState<UploadFile[]>([]);
+  const [savedLogoUrl, setSavedLogoUrl] = useState<string | null>(null);
+  const [savedFaviconUrl, setSavedFaviconUrl] = useState<string | null>(null);
   const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
   const [faviconPreviewUrl, setFaviconPreviewUrl] = useState<string | null>(null);
   const orgBaseline = useRef<SettingsForm>({
@@ -193,9 +201,11 @@ export default function TenantSettingsPage() {
       const brandValues: BrandingForm = {
         primaryColor: (d.primaryColor as string) ?? '#1677ff',
         secondaryColor: (d.secondaryColor as string) ?? '#52c41a',
-        logoUrl: (d.logoUrl as string) ?? undefined,
-        faviconUrl: (d.faviconUrl as string) ?? undefined,
+        logoUrl: externalAssetUrl(d.logoUrl),
+        faviconUrl: externalAssetUrl(d.faviconUrl),
       };
+      setSavedLogoUrl((d.logoUrl as string) ?? null);
+      setSavedFaviconUrl((d.faviconUrl as string) ?? null);
       const settings = (d.settings ?? {}) as Record<string, unknown>;
       const aiSettings = (settings.ai_settings ?? {}) as Record<string, unknown>;
       const aiValues: AiSettingsForm = {
@@ -215,6 +225,8 @@ export default function TenantSettingsPage() {
       orgForm.setFieldsValue(orgValues);
       brandForm.setFieldsValue(brandValues);
       aiForm.setFieldsValue(aiValues);
+      setLogoRemoved(false);
+      setFaviconRemoved(false);
       setTenantDetails({
         code: (d.code as string) ?? '',
         slug: (d.slug as string) ?? '',
@@ -280,21 +292,6 @@ export default function TenantSettingsPage() {
     setErrorTabs((current) => ({ ...current, [tab]: true }));
   };
 
-  const clearError = (tab: TabKey) => {
-    setErrorTabs((current) => ({ ...current, [tab]: false }));
-  };
-
-  const handleFieldChange = (
-    tab: TabKey,
-    form: { validateFields: () => Promise<unknown> },
-  ) => {
-    markDirty(tab);
-    void form.validateFields().then(
-      () => clearError(tab),
-      () => markError(tab),
-    );
-  };
-
   const resetTab = (tab: TabKey) => {
     if (tab === 'organization') {
       orgForm.setFieldsValue(orgBaseline.current);
@@ -302,6 +299,8 @@ export default function TenantSettingsPage() {
       brandForm.setFieldsValue(brandBaseline.current);
       setLogoFile(null);
       setFaviconFile(null);
+      setLogoRemoved(false);
+      setFaviconRemoved(false);
       setLogoList([]);
       setFaviconList([]);
     } else {
@@ -317,6 +316,8 @@ export default function TenantSettingsPage() {
     aiForm.setFieldsValue(aiBaseline.current);
     setLogoFile(null);
     setFaviconFile(null);
+    setLogoRemoved(false);
+    setFaviconRemoved(false);
     setLogoList([]);
     setFaviconList([]);
     setDirtyTabs({});
@@ -380,15 +381,27 @@ export default function TenantSettingsPage() {
         const fd = new FormData();
         if (brandValues.primaryColor) fd.append('primaryColor', brandValues.primaryColor);
         if (brandValues.secondaryColor) fd.append('secondaryColor', brandValues.secondaryColor);
-        if (brandValues.logoUrl) fd.append('logoUrl', brandValues.logoUrl);
-        if (brandValues.faviconUrl) fd.append('faviconUrl', brandValues.faviconUrl);
+        if (brandValues.logoUrl !== brandBaseline.current.logoUrl) {
+          fd.append('logoUrl', brandValues.logoUrl ?? '');
+        }
+        if (brandValues.faviconUrl !== brandBaseline.current.faviconUrl) {
+          fd.append('faviconUrl', brandValues.faviconUrl ?? '');
+        }
         if (logoFile) fd.append('logo', logoFile);
         if (faviconFile) fd.append('favicon', faviconFile);
+        if (logoRemoved && !logoFile) fd.append('removeLogo', 'true');
+        if (faviconRemoved && !faviconFile) fd.append('removeFavicon', 'true');
         await tenantApi.updateBranding(fd);
       }
 
       message.success('Settings saved');
       setLastSavedText('Just now');
+      setLogoFile(null);
+      setFaviconFile(null);
+      setLogoRemoved(false);
+      setFaviconRemoved(false);
+      setLogoList([]);
+      setFaviconList([]);
       await loadBranding();
       await load();
       setDirtyTabs({});
@@ -430,6 +443,7 @@ export default function TenantSettingsPage() {
       return false;
     }
     setLogoFile(file);
+    setLogoRemoved(false);
     setLogoList([{ uid: '-logo', name: file.name, status: 'done', originFileObj: file }]);
     markDirty('branding');
     return false;
@@ -445,6 +459,7 @@ export default function TenantSettingsPage() {
       return false;
     }
     setFaviconFile(file);
+    setFaviconRemoved(false);
     setFaviconList([
       { uid: '-favicon', name: file.name, status: 'done', originFileObj: file },
     ]);
@@ -466,8 +481,12 @@ export default function TenantSettingsPage() {
   const primaryPreview = isHexColor(primaryColor) ? primaryColor : '#1677ff';
   const secondaryPreview = isHexColor(secondaryColor) ? secondaryColor : '#52c41a';
   const primaryContrast = contrastRatio(primaryPreview, '#ffffff');
-  const logoPreview = logoPreviewUrl || logoUrl || branding?.logoUrl;
-  const faviconPreview = faviconPreviewUrl || faviconUrl || branding?.faviconUrl;
+  const logoPreview = logoRemoved
+    ? null
+    : logoPreviewUrl || logoUrl || savedLogoUrl || branding?.logoUrl;
+  const faviconPreview = faviconRemoved
+    ? null
+    : faviconPreviewUrl || faviconUrl || savedFaviconUrl || branding?.faviconUrl;
   const currentUserCount = tenantDetails.currentUserCount;
   const usagePercent =
     currentUserCount !== undefined && tenantDetails.maxUsers > 0
@@ -494,7 +513,7 @@ export default function TenantSettingsPage() {
       form={orgForm}
       layout="vertical"
       validateTrigger="onBlur"
-      onFieldsChange={() => handleFieldChange('organization', orgForm)}
+      onValuesChange={() => markDirty('organization')}
       onFinishFailed={() => markError('organization')}
     >
       <Space direction="vertical" size={16} style={{ width: '100%' }}>
@@ -612,7 +631,7 @@ export default function TenantSettingsPage() {
       form={brandForm}
       layout="vertical"
       validateTrigger="onBlur"
-      onFieldsChange={() => handleFieldChange('branding', brandForm)}
+      onValuesChange={() => markDirty('branding')}
       onFinishFailed={() => markError('branding')}
     >
       <Row gutter={[16, 16]}>
@@ -636,9 +655,10 @@ export default function TenantSettingsPage() {
                       type="color"
                       aria-label="Choose primary color"
                       value={primaryPreview}
-                      onChange={(event) =>
-                        brandForm.setFieldValue('primaryColor', event.target.value)
-                      }
+                      onChange={(event) => {
+                        brandForm.setFieldValue('primaryColor', event.target.value);
+                        markDirty('branding');
+                      }}
                       style={{ width: 28, height: 24, padding: 0, border: 0 }}
                     />
                   }
@@ -646,7 +666,10 @@ export default function TenantSettingsPage() {
                     <Button
                       type="link"
                       size="small"
-                      onClick={() => brandForm.setFieldValue('primaryColor', '#1677ff')}
+                      onClick={() => {
+                        brandForm.setFieldValue('primaryColor', '#1677ff');
+                        markDirty('branding');
+                      }}
                     >
                       Reset
                     </Button>
@@ -670,9 +693,10 @@ export default function TenantSettingsPage() {
                       type="color"
                       aria-label="Choose secondary color"
                       value={secondaryPreview}
-                      onChange={(event) =>
-                        brandForm.setFieldValue('secondaryColor', event.target.value)
-                      }
+                      onChange={(event) => {
+                        brandForm.setFieldValue('secondaryColor', event.target.value);
+                        markDirty('branding');
+                      }}
                       style={{ width: 28, height: 24, padding: 0, border: 0 }}
                     />
                   }
@@ -680,9 +704,10 @@ export default function TenantSettingsPage() {
                     <Button
                       type="link"
                       size="small"
-                      onClick={() =>
-                        brandForm.setFieldValue('secondaryColor', '#52c41a')
-                      }
+                      onClick={() => {
+                        brandForm.setFieldValue('secondaryColor', '#52c41a');
+                        markDirty('branding');
+                      }}
                     >
                       Reset
                     </Button>
@@ -702,12 +727,15 @@ export default function TenantSettingsPage() {
                   showUploadList={false}
                 >
                   {logoPreview ? (
-                    <Image
-                      src={logoPreview}
-                      alt="Logo preview"
-                      preview={false}
-                      style={{ maxHeight: 72, maxWidth: 180, objectFit: 'contain' }}
-                    />
+                    <>
+                      <Image
+                        src={logoPreview}
+                        alt="Logo preview"
+                        preview={false}
+                        style={{ maxHeight: 72, maxWidth: 180, objectFit: 'contain' }}
+                      />
+                      <p className="ant-upload-text">Click or drop to replace</p>
+                    </>
                   ) : (
                     <>
                       <p className="ant-upload-drag-icon">
@@ -717,17 +745,34 @@ export default function TenantSettingsPage() {
                     </>
                   )}
                 </Upload.Dragger>
-                {logoFile ? (
+                {logoRemoved ? (
                   <Button
                     type="link"
                     size="small"
                     onClick={() => {
-                      setLogoFile(null);
-                      setLogoList([]);
+                      setLogoRemoved(false);
+                      brandForm.setFieldValue('logoUrl', brandBaseline.current.logoUrl);
                       markDirty('branding');
                     }}
                   >
-                    Remove uploaded logo
+                    Keep current logo
+                  </Button>
+                ) : logoPreview ? (
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={() => {
+                      if (logoFile) {
+                        setLogoFile(null);
+                        setLogoList([]);
+                      } else {
+                        setLogoRemoved(true);
+                        brandForm.setFieldValue('logoUrl', undefined);
+                      }
+                      markDirty('branding');
+                    }}
+                  >
+                    Remove logo
                   </Button>
                 ) : null}
               </div>
@@ -744,12 +789,15 @@ export default function TenantSettingsPage() {
                   showUploadList={false}
                 >
                   {faviconPreview ? (
-                    <Image
-                      src={faviconPreview}
-                      alt="Favicon preview"
-                      preview={false}
-                      style={{ width: 32, height: 32, objectFit: 'contain' }}
-                    />
+                    <>
+                      <Image
+                        src={faviconPreview}
+                        alt="Favicon preview"
+                        preview={false}
+                        style={{ width: 32, height: 32, objectFit: 'contain' }}
+                      />
+                      <p className="ant-upload-text">Click or drop to replace</p>
+                    </>
                   ) : (
                     <>
                       <p className="ant-upload-drag-icon">
@@ -759,17 +807,34 @@ export default function TenantSettingsPage() {
                     </>
                   )}
                 </Upload.Dragger>
-                {faviconFile ? (
+                {faviconRemoved ? (
                   <Button
                     type="link"
                     size="small"
                     onClick={() => {
-                      setFaviconFile(null);
-                      setFaviconList([]);
+                      setFaviconRemoved(false);
+                      brandForm.setFieldValue('faviconUrl', brandBaseline.current.faviconUrl);
                       markDirty('branding');
                     }}
                   >
-                    Remove uploaded favicon
+                    Keep current favicon
+                  </Button>
+                ) : faviconPreview ? (
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={() => {
+                      if (faviconFile) {
+                        setFaviconFile(null);
+                        setFaviconList([]);
+                      } else {
+                        setFaviconRemoved(true);
+                        brandForm.setFieldValue('faviconUrl', undefined);
+                      }
+                      markDirty('branding');
+                    }}
+                  >
+                    Remove favicon
                   </Button>
                 ) : null}
               </div>
@@ -874,7 +939,7 @@ export default function TenantSettingsPage() {
       form={aiForm}
       layout="vertical"
       validateTrigger="onBlur"
-      onFieldsChange={() => handleFieldChange('ai', aiForm)}
+      onValuesChange={() => markDirty('ai')}
       onFinishFailed={() => markError('ai')}
     >
       <Space direction="vertical" size={16} style={{ width: '100%' }}>

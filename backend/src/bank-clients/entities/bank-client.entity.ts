@@ -67,3 +67,4 @@ export class BankClient {
 
   @OneToMany(() => OpinionRequest, (r) => r.bankClient)
   opinionRequests: OpinionRequest[];
+}

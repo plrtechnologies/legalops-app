@@ -89,6 +89,8 @@ services:
       dockerfile: Dockerfile
     ports:
       - '80:80'
+    volumes:
+      - documents_data:/usr/share/nginx/html/files:ro
     depends_on:
       - backend
 

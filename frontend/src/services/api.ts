@@ -106,10 +106,7 @@ export const tenantApi = {
   getBranding: () => api.get('/api/v1/tenant/branding'),
   getSettings: () => api.get('/api/v1/tenant/settings'),
   updateSettings: (data: Record<string, unknown>) => api.put('/api/v1/tenant/settings', data),
-  updateBranding: (formData: FormData) =>
-    api.put('/api/v1/tenant/branding', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    }),
+  updateBranding: (formData: FormData) => api.put('/api/v1/tenant/branding', formData),
 };
 
 /** No bearer token required — for branded sign-in and embeds. */

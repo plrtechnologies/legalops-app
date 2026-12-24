@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '../../store/auth.store';
 import { publicTenantsApi } from '../../services/api';
 import keycloak from '../../auth/keycloak';
+import { setTenantFavicon } from '../../lib/tenant-favicon';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -45,6 +46,10 @@ export default function WelcomePage() {
     const raw = data?.primaryColor?.trim();
     return isHexColor(raw) ? raw : '#1677ff';
   }, [data?.primaryColor]);
+  const secondary = useMemo(() => {
+    const raw = data?.secondaryColor?.trim();
+    return isHexColor(raw) ? raw : '#52c41a';
+  }, [data?.secondaryColor]);
 
   useEffect(() => {
     if (data?.name) document.title = `${data.name} · Sign in`;
@@ -52,6 +57,11 @@ export default function WelcomePage() {
       document.title = 'LegalOps';
     };
   }, [data?.name]);
+
+  useEffect(() => {
+    setTenantFavicon(data?.faviconUrl);
+    return () => setTenantFavicon(null);
+  }, [data?.faviconUrl]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -111,7 +121,12 @@ export default function WelcomePage() {
   );
 
   return (
-    <ConfigProvider theme={{ algorithm: theme.defaultAlgorithm, token: { colorPrimary: primary } }}>
+    <ConfigProvider
+      theme={{
+        algorithm: theme.defaultAlgorithm,
+        token: { colorPrimary: primary, colorLink: secondary },
+      }}
+    >
       <div
         style={{
           minHeight: '100vh',
