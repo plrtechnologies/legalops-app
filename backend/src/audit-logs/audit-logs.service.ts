@@ -8,6 +8,8 @@ export interface AuditRecordParams {
   entityType: string;
   entityId: string;
   action: string;
+  module?: string;
+  status?: 'SUCCESS' | 'FAILED';
   oldValues?: Record<string, unknown>;
   newValues?: Record<string, unknown>;
   userId: string;
@@ -28,7 +30,9 @@ export class AuditLogsService {
           tenantId: p.tenantId,
           entityType: p.entityType,
           entityId: p.entityId,
-          action: p.action,
+           action: p.action,
+          module: p.module,
+          status: p.status ?? 'SUCCESS',
           oldValues: p.oldValues,
           newValues: p.newValues,
           userId: p.userId,
@@ -43,10 +47,13 @@ export class AuditLogsService {
 
   async listForTenant(
     tenantId: string,
-    filters: {
+        filters: {
       from?: Date;
       to?: Date;
       entityType?: string;
+      action?: string;
+      module?: string;
+      status?: 'SUCCESS' | 'FAILED';
       userId?: string;
       limit: number;
       offset: number;
@@ -67,6 +74,17 @@ export class AuditLogsService {
     }
     if (filters.entityType) {
       qb.andWhere('a.entityType = :entityType', { entityType: filters.entityType });
+    }
+        if (filters.action) {
+      qb.andWhere('a.action = :action', { action: filters.action });
+    }
+
+    if (filters.module) {
+      qb.andWhere('a.module = :module', { module: filters.module });
+    }
+
+    if (filters.status) {
+      qb.andWhere('a.status = :status', { status: filters.status });
     }
     if (filters.userId) {
       qb.andWhere('a.userId = :userId', { userId: filters.userId });

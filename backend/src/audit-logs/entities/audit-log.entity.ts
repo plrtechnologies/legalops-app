@@ -18,6 +18,12 @@ export class AuditLog {
   @Column()
   action: string;
 
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  module: string;
+
+  @Column({ type: 'varchar', length: 20, default: 'SUCCESS' })
+  status: string;
+
   @Column({ type: 'jsonb', nullable: true })
   oldValues: Record<string, unknown>;
 

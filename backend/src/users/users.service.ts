@@ -7,7 +7,13 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User, UserRole } from './entities/user.entity';
-import { IsEmail, IsEnum, IsOptional, IsString } from 'class-validator';
+import {
+  IsEmail,
+  IsEnum,
+  IsOptional,
+  IsString,
+  IsBoolean,
+} from 'class-validator';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import type { AuditContext } from '../audit-logs/audit-context';
 
@@ -23,7 +29,7 @@ export class UpdateUserDto {
   @IsOptional() @IsString() firstName?: string;
   @IsOptional() @IsString() lastName?: string;
   @IsOptional() @IsEnum(UserRole) role?: UserRole;
-  @IsOptional() isActive?: boolean;
+  @IsOptional() @IsBoolean() isActive?: boolean;
 }
 
 @Injectable()
@@ -77,6 +83,8 @@ export class UsersService {
       entityType: 'user',
       entityId: user.id,
       action: 'CREATED',
+      module: 'USERS',
+      status: 'SUCCESS',
       newValues: {
         email: user.email,
         firstName: user.firstName,
@@ -89,7 +97,7 @@ export class UsersService {
     return user;
   }
 
-  async update(
+    async update(
     tenantId: string,
     id: string,
     dto: UpdateUserDto,
@@ -104,19 +112,59 @@ export class UsersService {
       isActive: user.isActive,
     };
 
+    const roleChanged =
+      dto.role !== undefined && dto.role !== oldValues.role;
+
+    const activeChanged =
+      dto.isActive !== undefined && dto.isActive !== oldValues.isActive;
+
     Object.assign(user, dto);
 
     const updatedUser = await this.repo.save(user);
 
-    await this.auditLogs.record({
-      tenantId,
-      entityType: 'user',
-      entityId: updatedUser.id,
-      action: 'UPDATED',
-      oldValues,
-      newValues: { ...dto },
-      ...audit,
-    });
+    const newValues = { ...dto };
+
+    if (roleChanged) {
+      await this.auditLogs.record({
+        tenantId,
+        entityType: 'user',
+        entityId: updatedUser.id,
+        action: 'ROLE_CHANGED',
+        module: 'USERS',
+        status: 'SUCCESS',
+        oldValues,
+        newValues,
+        ...audit,
+      });
+    }
+
+    if (activeChanged) {
+      await this.auditLogs.record({
+        tenantId,
+        entityType: 'user',
+        entityId: updatedUser.id,
+        action: dto.isActive ? 'ACTIVATED' : 'DEACTIVATED',
+        module: 'USERS',
+        status: 'SUCCESS',
+        oldValues,
+        newValues,
+        ...audit,
+      });
+    }
+
+    if (!roleChanged && !activeChanged) {
+      await this.auditLogs.record({
+        tenantId,
+        entityType: 'user',
+        entityId: updatedUser.id,
+        action: 'UPDATED',
+        module: 'USERS',
+        status: 'SUCCESS',
+        oldValues,
+        newValues,
+        ...audit,
+      });
+    }
 
     return updatedUser;
   }
@@ -141,6 +189,8 @@ export class UsersService {
       entityType: 'user',
       entityId: updatedUser.id,
       action: 'DEACTIVATED',
+      module: 'USERS',
+      status: 'SUCCESS',
       oldValues,
       newValues: {
         isActive: false,

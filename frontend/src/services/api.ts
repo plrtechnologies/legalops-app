@@ -140,6 +140,9 @@ export interface AuditLogRow {
   userEmail: string | null;
   ipAddress: string | null;
   createdAt: string;
+
+  module: string | null;
+status: 'SUCCESS' | 'FAILED';
 }
 
 export interface AuditLogsListResponse {
@@ -152,13 +155,19 @@ export const reportsApi = {
     from?: string;
     to?: string;
     entityType?: string;
+    action?: string;
+    module?: string;
+    status?: 'SUCCESS' | 'FAILED';
     userId?: string;
     limit?: number;
     offset?: number;
   }) => api.get<AuditLogsListResponse>('/api/v1/reports/audit-logs', { params }),
+
   tat: (params?: { from?: string; to?: string; bankClientId?: string }) =>
     api.get('/api/v1/reports/tat', { params }),
+
   workload: () => api.get('/api/v1/reports/workload'),
+
   compliance: (params?: { from?: string; to?: string }) =>
     api.get('/api/v1/reports/compliance', { params }),
 };

@@ -12,8 +12,13 @@ import {
   Typography,
   message,
   Tag,
+  Popconfirm,
 } from 'antd';
-import { PlusOutlined, EditOutlined } from '@ant-design/icons';
+import {
+  PlusOutlined,
+  EditOutlined,
+  DeleteOutlined,
+} from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { bankClientsApi } from '../../services/api';
 
@@ -76,6 +81,20 @@ const updateMutation = useMutation({
   onError: () => message.error('Failed to update bank client'),
 });
 
+  // DELETE BANK CLIENT
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => bankClientsApi.remove(id),
+
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['bank-clients'] });
+      message.success('Bank client deleted successfully');
+    },
+
+    onError: () => {
+      message.error('Failed to delete bank client');
+    },
+  });
+
   // OPEN MODAL FOR NEW BANK CLIENT
   const handleAdd = () => {
     setEditingClient(null);
@@ -111,15 +130,17 @@ const updateMutation = useMutation({
 
   // SUBMIT CREATE OR UPDATE
   const handleSubmit = (values: Record<string, unknown>) => {
-    if (editingClient) {
-      updateMutation.mutate({
-        id: editingClient.id,
-        values,
-      });
-    } else {
-      createMutation.mutate(values);
-    }
-  };
+  if (editingClient) {
+    const { code, ...updateValues } = values;
+
+    updateMutation.mutate({
+      id: editingClient.id,
+      values: updateValues,
+    });
+  } else {
+    createMutation.mutate(values);
+  }
+};
 
   const columns = [
     {
@@ -164,6 +185,27 @@ const updateMutation = useMutation({
           >
             Edit
           </Button>
+
+          <Popconfirm
+  title="Delete Bank Client"
+  description={`Are you sure you want to delete ${record.name}?`}
+  onConfirm={() => deleteMutation.mutate(record.id)}
+  okText="Yes, Delete"
+  cancelText="Cancel"
+  okButtonProps={{ danger: true }}
+>
+  <Button
+    size="small"
+    danger
+    icon={<DeleteOutlined />}
+    loading={
+      deleteMutation.isPending &&
+      deleteMutation.variables === record.id
+    }
+  >
+    Delete
+  </Button>
+</Popconfirm>
 
           <Button
             size="small"
@@ -233,12 +275,12 @@ const updateMutation = useMutation({
           onFinish={handleSubmit}
         >
           <Form.Item
-            name="code"
-            label="Code"
-            rules={[{ required: true, message: 'Please enter bank code' }]}
-          >
-            <Input />
-          </Form.Item>
+  name="code"
+  label="Code"
+  rules={[{ required: true, message: 'Please enter bank code' }]}
+>
+  <Input disabled={!!editingClient} />
+</Form.Item>
 
           <Form.Item
             name="name"

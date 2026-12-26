@@ -25,6 +25,8 @@ export class UpdateBankClientDto {
   @IsOptional() @IsString() contactPhone?: string;
   @IsOptional() @IsString() address?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @IsBoolean() notifyBankOnCompletion?: boolean;
+  @IsOptional() @IsBoolean() notifyEndCustomerOnCompletion?: boolean;
 }
 
 @Injectable()
@@ -55,6 +57,8 @@ export class BankClientsService {
     entityType: 'bank_client',
     entityId: saved.id,
     action: 'CREATED',
+    module: 'BANK_CLIENTS',
+    status: 'SUCCESS',
     newValues: {
       code: saved.code,
       name: saved.name,
@@ -87,25 +91,42 @@ export class BankClientsService {
   const b = await this.findOne(tenantId, id);
 
   const oldValues = {
-    name: b.name,
-    branch: b.branch,
-    contactName: b.contactName,
-    contactEmail: b.contactEmail,
-    contactPhone: b.contactPhone,
-    address: b.address,
-    isActive: b.isActive,
-  };
+  name: b.name,
+  branch: b.branch,
+  contactName: b.contactName,
+  contactEmail: b.contactEmail,
+  contactPhone: b.contactPhone,
+  address: b.address,
+  defaultTemplateId: b.defaultTemplateId,
+  notifyBankOnCompletion: b.notifyBankOnCompletion,
+  notifyEndCustomerOnCompletion: b.notifyEndCustomerOnCompletion,
+  endCustomerNotificationEmailTemplate:
+    b.endCustomerNotificationEmailTemplate,
+  bankNotificationEmailTemplate: b.bankNotificationEmailTemplate,
+  isActive: b.isActive,
+};
+
+   const isActiveChanged =
+    dto.isActive !== undefined && dto.isActive !== oldValues.isActive;
 
   Object.assign(b, dto);
 
   const saved = await this.repo.save(b);
 
-  await this.auditLogs.record({
+  const action = isActiveChanged
+    ? dto.isActive
+      ? 'ACTIVATED'
+      : 'DEACTIVATED'
+    : 'UPDATED';
+
+    await this.auditLogs.record({
     tenantId,
     entityType: 'bank_client',
     entityId: id,
-    action: 'UPDATED',
-     oldValues,
+    action,
+    module: 'BANK_CLIENTS',
+    status: 'SUCCESS',
+    oldValues,
     newValues: { ...dto },
     userId: audit.userId,
     userEmail: audit.userEmail,
@@ -129,6 +150,8 @@ export class BankClientsService {
     entityType: 'bank_client',
     entityId: id,
     action: 'DELETED',
+    module: 'BANK_CLIENTS',
+    status: 'SUCCESS',
     oldValues: {
       code: b.code,
       name: b.name,

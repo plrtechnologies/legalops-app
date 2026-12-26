@@ -104,15 +104,20 @@ export class AiService {
     const saved = await this.opinionRepo.save(opinion);
 
     await this.auditLogs.record({
-      tenantId,
-      entityType: 'opinion',
-      entityId: opinionId,
-      action: 'AI_DRAFT_GENERATED',
-      newValues: { recommendation: saved.recommendation, aiGenerated: true },
-      userId: audit.userId,
-      userEmail: audit.userEmail,
-      ipAddress: audit.ipAddress,
-    });
+  tenantId,
+  entityType: 'opinion',
+  entityId: opinionId,
+  action: 'AI_DRAFT_GENERATED',
+  module: 'OPINIONS',
+  status: 'SUCCESS',
+  newValues: {
+    recommendation: saved.recommendation,
+    aiGenerated: true,
+  },
+  userId: audit.userId,
+  userEmail: audit.userEmail,
+  ipAddress: audit.ipAddress,
+});
 
     this.logger.log(`AI draft generated for opinion ${opinionId}`);
     return saved;
