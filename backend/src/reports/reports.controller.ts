@@ -8,12 +8,15 @@ import { User, UserRole } from '../users/entities/user.entity';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { ReportsService } from './reports.service';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
 
 class AuditLogQueryDto {
   @IsOptional() @IsString() from?: string;
   @IsOptional() @IsString() to?: string;
   @IsOptional() @IsString() entityType?: string;
+  @IsOptional() @IsString() action?: string;
+  @IsOptional() @IsString() module?: string;
+  @IsOptional() @IsIn(['SUCCESS', 'FAILED']) status?: 'SUCCESS' | 'FAILED';
   @IsOptional() @IsUUID() userId?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
@@ -46,6 +49,9 @@ export class ReportsController {
       from: from && !Number.isNaN(from.getTime()) ? from : undefined,
       to: to && !Number.isNaN(to.getTime()) ? to : undefined,
       entityType: q.entityType,
+      action: q.action,
+      module: q.module,
+      status: q.status,
       userId: q.userId,
       limit,
       offset,
