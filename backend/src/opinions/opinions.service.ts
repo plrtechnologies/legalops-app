@@ -2,8 +2,9 @@ import { Injectable, NotFoundException, BadRequestException, Optional } from '@n
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Opinion, OpinionStatus } from './entities/opinion.entity';
-import { OpinionRequest } from '../opinion-requests/entities/opinion-request.entity';
-import { IsOptional, IsString } from 'class-validator';
+import { OpinionRequest, OpinionRequestStatus } from '../opinion-requests/entities/opinion-request.entity';
+import { OpinionRequestsService } from '../opinion-requests/opinion-requests.service';
+import { IsOptional, IsString, IsObject } from 'class-validator';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import type { AuditContext } from '../audit-logs/audit-context';
@@ -14,6 +15,7 @@ export class CreateOpinionDto {
   @IsOptional() @IsString() encumbranceAnalysis?: string;
   @IsOptional() @IsString() riskObservations?: string;
   @IsOptional() @IsString() finalOpinion?: string;
+  @IsOptional() @IsObject() content?: Record<string, unknown>;
 }
 
 export class AddReviewCommentDto {
@@ -26,6 +28,7 @@ export class OpinionsService {
     @InjectRepository(Opinion) private readonly repo: Repository<Opinion>,
     @InjectRepository(OpinionRequest) private readonly opinionRequestRepo: Repository<OpinionRequest>,
     private readonly auditLogs: AuditLogsService,
+    private readonly opinionRequests: OpinionRequestsService,
     @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
@@ -38,8 +41,29 @@ export class OpinionsService {
   ): Promise<Opinion> {
     const req = await this.opinionRequestRepo.findOne({ where: { id: opinionRequestId, tenantId } });
     if (!req) throw new NotFoundException('Opinion request not found');
+    const existing = await this.repo.find({ where: { tenantId, opinionRequestId } });
+    const blocking = existing.find(
+      (opinion) =>
+        opinion.status === OpinionStatus.DRAFT ||
+        opinion.status === OpinionStatus.SUBMITTED_FOR_REVIEW ||
+        opinion.status === OpinionStatus.APPROVED ||
+        opinion.status === OpinionStatus.ISSUED,
+    );
+    if (blocking) {
+      throw new BadRequestException('A draft is already prepared for this request');
+    }
+    const latest = await this.repo.findOne({
+      where: { tenantId, opinionRequestId },
+      order: { version: 'DESC' },
+    });
     const saved = await this.repo.save(
-      this.repo.create({ tenantId, opinionRequestId, draftedById, ...dto }),
+      this.repo.create({
+        tenantId,
+        opinionRequestId,
+        draftedById,
+        version: (latest?.version ?? 0) + 1,
+        ...dto,
+      }),
     );
     await this.auditLogs.record({
       tenantId,
@@ -51,16 +75,39 @@ export class OpinionsService {
       userEmail: audit.userEmail,
       ipAddress: audit.ipAddress,
     });
+    await this.opinionRequests.applyWorkflowStatus(
+      tenantId,
+      opinionRequestId,
+      OpinionRequestStatus.OPINION_DRAFTED,
+      audit,
+    );
     return saved;
   }
 
   async findByOpinionRequestId(tenantId: string, opinionRequestId: string): Promise<Opinion[]> {
     const req = await this.opinionRequestRepo.findOne({ where: { id: opinionRequestId, tenantId } });
     if (!req) throw new NotFoundException('Opinion request not found');
+    await this.healDraftVersions(tenantId, opinionRequestId);
+    await this.opinionRequests.healStatusFromOpinions(tenantId, opinionRequestId);
     return this.repo.find({
       where: { tenantId, opinionRequestId },
       order: { version: 'DESC' },
     });
+  }
+
+  private async healDraftVersions(tenantId: string, opinionRequestId: string): Promise<void> {
+    const opinions = await this.repo.find({
+      where: { tenantId, opinionRequestId },
+      order: { createdAt: 'ASC' },
+    });
+    const versions = opinions.map((opinion) => opinion.version);
+    if (new Set(versions).size === versions.length) return;
+    for (let index = 0; index < opinions.length; index += 1) {
+      const nextVersion = index + 1;
+      if (opinions[index].version === nextVersion) continue;
+      opinions[index].version = nextVersion;
+      await this.repo.save(opinions[index]);
+    }
   }
 
   async findOne(tenantId: string, id: string): Promise<Opinion> {
@@ -71,7 +118,9 @@ export class OpinionsService {
 
   async update(tenantId: string, id: string, dto: CreateOpinionDto, audit: AuditContext): Promise<Opinion> {
     const o = await this.findOne(tenantId, id);
-    if (o.status === OpinionStatus.ISSUED) throw new BadRequestException('Cannot edit issued opinion');
+    if (o.status !== OpinionStatus.DRAFT) {
+      throw new BadRequestException('This draft is locked and cannot be edited');
+    }
     const fields = (Object.keys(dto) as (keyof CreateOpinionDto)[]).filter((k) => dto[k] !== undefined);
     Object.assign(o, dto);
     const saved = await this.repo.save(o);
@@ -85,11 +134,32 @@ export class OpinionsService {
       userEmail: audit.userEmail,
       ipAddress: audit.ipAddress,
     });
+    if (saved.status === OpinionStatus.DRAFT) {
+      await this.opinionRequests.applyWorkflowStatus(
+        tenantId,
+        o.opinionRequestId,
+        OpinionRequestStatus.OPINION_DRAFTED,
+        audit,
+      );
+    }
     return saved;
   }
 
   async submitForReview(tenantId: string, id: string, audit: AuditContext): Promise<Opinion> {
     const o = await this.findOne(tenantId, id);
+    if (o.status !== OpinionStatus.DRAFT) {
+      throw new BadRequestException('Only a saved draft can be submitted for review');
+    }
+    const alreadySubmitted = await this.repo.findOne({
+      where: {
+        tenantId,
+        opinionRequestId: o.opinionRequestId,
+        status: OpinionStatus.SUBMITTED_FOR_REVIEW,
+      },
+    });
+    if (alreadySubmitted) {
+      throw new BadRequestException('A draft is already submitted for review');
+    }
     const previous = o.status;
     o.status = OpinionStatus.SUBMITTED_FOR_REVIEW;
     const saved = await this.repo.save(o);
@@ -104,11 +174,20 @@ export class OpinionsService {
       userEmail: audit.userEmail,
       ipAddress: audit.ipAddress,
     });
+    await this.opinionRequests.applyWorkflowStatus(
+      tenantId,
+      o.opinionRequestId,
+      OpinionRequestStatus.UNDER_REVIEW,
+      audit,
+    );
     return saved;
   }
 
   async approve(tenantId: string, id: string, reviewerId: string, audit: AuditContext): Promise<Opinion> {
     const o = await this.findOne(tenantId, id);
+    if (o.status !== OpinionStatus.SUBMITTED_FOR_REVIEW) {
+      throw new BadRequestException('Only a draft submitted for review can be approved');
+    }
     const previousStatus = o.status;
     const previousReviewerId = o.reviewedById;
     o.status = OpinionStatus.APPROVED;
@@ -150,6 +229,13 @@ export class OpinionsService {
     // Trigger notifications (fire-and-forget)
     this.notifications?.onOpinionIssued(saved).catch(() => {});
 
+    await this.opinionRequests.applyWorkflowStatus(
+      tenantId,
+      o.opinionRequestId,
+      OpinionRequestStatus.FINAL,
+      audit,
+    );
+
     return saved;
   }
 
@@ -161,6 +247,9 @@ export class OpinionsService {
     audit: AuditContext,
   ): Promise<Opinion> {
     const o = await this.findOne(tenantId, id);
+    if (o.status !== OpinionStatus.SUBMITTED_FOR_REVIEW) {
+      throw new BadRequestException('Observations can only be added while the draft is under review');
+    }
     const previousStatus = o.status;
     const comments = o.reviewComments ?? [];
     comments.push({ userId, comment: dto.comment, createdAt: new Date().toISOString() });
@@ -178,6 +267,20 @@ export class OpinionsService {
       userEmail: audit.userEmail,
       ipAddress: audit.ipAddress,
     });
+    const stillUnderReview = await this.repo.findOne({
+      where: {
+        tenantId,
+        opinionRequestId: o.opinionRequestId,
+        status: OpinionStatus.SUBMITTED_FOR_REVIEW,
+      },
+    });
+    await this.opinionRequests.applyWorkflowStatus(
+      tenantId,
+      o.opinionRequestId,
+      stillUnderReview ? OpinionRequestStatus.UNDER_REVIEW : OpinionRequestStatus.OPINION_DRAFTED,
+      audit,
+      { allowRegress: true },
+    );
     return saved;
   }
 }

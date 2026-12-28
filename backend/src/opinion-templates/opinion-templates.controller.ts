@@ -1,5 +1,18 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+  UseInterceptors,
+  UploadedFile,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -19,9 +32,15 @@ export class OpinionTemplatesController {
   constructor(private readonly service: OpinionTemplatesService) {}
 
   @Post()
+  @ApiConsumes('multipart/form-data')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FIRM_ADMIN, UserRole.SENIOR_ADVOCATE)
-  create(@CurrentUser() user: User, @Body() dto: CreateOpinionTemplateDto) {
-    return this.service.create(user.tenantId, dto);
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024 } }))
+  create(
+    @CurrentUser() user: User,
+    @Body() dto: CreateOpinionTemplateDto,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    return this.service.create(user.tenantId, dto, file);
   }
 
   @Get()
@@ -50,9 +69,16 @@ export class OpinionTemplatesController {
   }
 
   @Patch(':id')
+  @ApiConsumes('multipart/form-data')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FIRM_ADMIN, UserRole.SENIOR_ADVOCATE)
-  update(@CurrentUser() user: User, @Param('id') id: string, @Body() dto: UpdateOpinionTemplateDto) {
-    return this.service.update(user.tenantId, id, dto);
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024 } }))
+  update(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body() dto: UpdateOpinionTemplateDto,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    return this.service.update(user.tenantId, id, dto, file);
   }
 
   @Delete(':id')

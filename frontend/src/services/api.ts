@@ -52,8 +52,14 @@ export const opinionTemplatesApi = {
   list: (bankClientId: string) =>
     api.get('/api/v1/opinion-templates', { params: { bankClientId } }),
   get: (id: string) => api.get(`/api/v1/opinion-templates/${id}`),
-  create: (data: Record<string, unknown>) => api.post('/api/v1/opinion-templates', data),
-  update: (id: string, data: Record<string, unknown>) => api.patch(`/api/v1/opinion-templates/${id}`, data),
+  create: (formData: FormData) =>
+    api.post('/api/v1/opinion-templates', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  update: (id: string, formData: FormData) =>
+    api.patch(`/api/v1/opinion-templates/${id}`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
   remove: (id: string) => api.delete(`/api/v1/opinion-templates/${id}`),
 };
 
@@ -77,6 +83,12 @@ export const documentsApi = {
     }),
   getSignedUrl: (opinionRequestId: string, docId: string) =>
     api.get(`/api/v1/opinion-requests/${opinionRequestId}/documents/${docId}/signed-url`),
+  getPreview: (opinionRequestId: string, docId: string) =>
+    api.get(`/api/v1/opinion-requests/${opinionRequestId}/documents/${docId}/preview`),
+  getFile: (opinionRequestId: string, docId: string) =>
+    api.get(`/api/v1/opinion-requests/${opinionRequestId}/documents/${docId}/file`, {
+      responseType: 'blob',
+    }),
   remove: (opinionRequestId: string, docId: string) =>
     api.delete(`/api/v1/opinion-requests/${opinionRequestId}/documents/${docId}`),
 };

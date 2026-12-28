@@ -1,8 +1,8 @@
 import {
   Controller, Post, Get, Delete, Param, UseGuards, UseInterceptors,
-  UploadedFile, Body, Request, ParseEnumPipe, Req,
+  UploadedFile, Body, Request, ParseEnumPipe, Req, Res,
 } from '@nestjs/common';
-import { Request as ExpressRequest } from 'express';
+import { Request as ExpressRequest, Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -38,6 +38,7 @@ export class DocumentsController {
     @Param('opinionRequestId') opinionRequestId: string,
     @UploadedFile() file: Express.Multer.File,
     @Body('documentType', new ParseEnumPipe(DocumentType)) documentType: DocumentType,
+    @Body('documentLabel') documentLabel?: string,
   ) {
     const user = req.user as User;
     return this.service.upload(
@@ -47,6 +48,7 @@ export class DocumentsController {
       documentType,
       user.id,
       this.audit(req, user),
+      documentLabel,
     );
   }
 
@@ -64,8 +66,32 @@ export class DocumentsController {
     return this.service.getSignedUrl(user.tenantId, id);
   }
 
+  @Get(':id/preview')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FIRM_ADMIN, UserRole.SENIOR_ADVOCATE, UserRole.PANEL_ADVOCATE, UserRole.PARALEGAL)
+  getPreview(@Request() req: ExpressRequest, @Param('id') id: string) {
+    const user = req.user as User;
+    return this.service.getPreview(user.tenantId, id);
+  }
+
+  @Get(':id/file')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FIRM_ADMIN, UserRole.SENIOR_ADVOCATE, UserRole.PANEL_ADVOCATE, UserRole.PARALEGAL)
+  async getFile(@Request() req: ExpressRequest, @Param('id') id: string, @Res() res: Response) {
+    const user = req.user as User;
+    const file = await this.service.getFile(user.tenantId, id);
+    const safeName = file.filename.replace(/"/g, '');
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+    res.send(file.buffer);
+  }
+
   @Delete(':id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FIRM_ADMIN, UserRole.SENIOR_ADVOCATE)
+  @Roles(
+    UserRole.SUPER_ADMIN,
+    UserRole.FIRM_ADMIN,
+    UserRole.SENIOR_ADVOCATE,
+    UserRole.PANEL_ADVOCATE,
+    UserRole.PARALEGAL,
+  )
   remove(@Req() req: ExpressRequest, @Param('id') id: string) {
     const user = req.user as User;
     return this.service.remove(user.tenantId, id, this.audit(req, user));

@@ -32,8 +32,17 @@ export class OpinionTemplate {
   @Column({ type: 'text', nullable: true })
   description: string;
 
-  @Column({ type: 'jsonb' })
+  @Column({ type: 'jsonb', nullable: true })
   templateContent: Record<string, unknown>;
+
+  @Column({ nullable: true })
+  templateFileName: string;
+
+  @Column({ nullable: true })
+  templateStoragePath: string;
+
+  @Column({ type: 'jsonb', nullable: true })
+  requiredDocuments: string[];
 
   @Column({ nullable: true })
   loanType: string;

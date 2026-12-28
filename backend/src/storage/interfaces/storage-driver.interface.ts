@@ -12,6 +12,7 @@ export interface StorageDriver {
     mimeType: string,
   ): Promise<UploadResult>;
   getSignedUrl(storagePath: string, expiresInSeconds?: number): Promise<string>;
+  download(storagePath: string): Promise<Buffer>;
   delete(storagePath: string): Promise<void>;
   exists(storagePath: string): Promise<boolean>;
 }

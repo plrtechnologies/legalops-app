@@ -69,7 +69,7 @@ export class OpinionsController {
   }
 
   @Patch(':id/submit')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PANEL_ADVOCATE, UserRole.SENIOR_ADVOCATE)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PANEL_ADVOCATE, UserRole.SENIOR_ADVOCATE, UserRole.FIRM_ADMIN)
   submit(@Req() req: ExpressRequest, @Param('id') id: string) {
     const user = req.user as User;
     return this.service.submitForReview(user.tenantId, id, this.audit(req, user));
