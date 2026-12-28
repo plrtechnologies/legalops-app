@@ -151,13 +151,46 @@ export default function OpinionsPage() {
     },
   });
 
+  const approveMutation = useMutation({
+    mutationFn: () => opinionsApi.approve(opinionRequestId!, opinionId!),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['opinion', opinionId] });
+      qc.invalidateQueries({ queryKey: ['opinions', opinionRequestId] });
+      qc.invalidateQueries({ queryKey: ['opinion-request', opinionRequestId] });
+      qc.invalidateQueries({ queryKey: ['opinion-requests'] });
+      message.success('Draft approved');
+    },
+    onError: (err: unknown) => {
+      const apiMessage = (err as { response?: { data?: { message?: string | string[] } } })?.response
+        ?.data?.message;
+      const text = Array.isArray(apiMessage) ? apiMessage.join(', ') : apiMessage;
+      message.error(text || 'Could not approve the draft');
+    },
+  });
+
+  const issueMutation = useMutation({
+    mutationFn: () => opinionsApi.issue(opinionRequestId!, opinionId!),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['opinion', opinionId] });
+      qc.invalidateQueries({ queryKey: ['opinions', opinionRequestId] });
+      qc.invalidateQueries({ queryKey: ['opinion-request', opinionRequestId] });
+      qc.invalidateQueries({ queryKey: ['opinion-requests'] });
+      message.success('Opinion issued');
+    },
+    onError: (err: unknown) => {
+      const apiMessage = (err as { response?: { data?: { message?: string | string[] } } })?.response
+        ?.data?.message;
+      const text = Array.isArray(apiMessage) ? apiMessage.join(', ') : apiMessage;
+      message.error(text || 'Could not issue the opinion');
+    },
+  });
+
   if (isLoading) return <Spin />;
   if (!opinion) return <Text>Opinion not found</Text>;
   if (!draftHtml && !sections.length) return <Spin />;
 
-  const issued = opinion.status === 'ISSUED';
   const locked = opinion.status !== 'DRAFT';
-  const viewOnly = requestedViewOnly || locked;
+  const canEditDraft = opinion.status === 'DRAFT';
   const underReview = opinion.status === 'SUBMITTED_FOR_REVIEW';
 
   return (
@@ -166,7 +199,11 @@ export default function OpinionsPage() {
         <Title level={4} style={{ margin: 0 }}>
           Opinion draft v{opinion.version}
         </Title>
-        <Tag color="blue">{opinion.aiGenerated ? 'AI DRAFT' : opinion.status.replace(/_/g, ' ')}</Tag>
+        <Tag color="blue">
+          {opinion.status === 'DRAFT' && opinion.aiGenerated
+            ? 'AI DRAFT'
+            : String(opinion.status).replace(/_/g, ' ')}
+        </Tag>
       </Space>
       <Text type="secondary" style={{ display: 'block', marginBottom: 16 }}>
         Request {request?.referenceNumber ?? ''}
@@ -204,7 +241,7 @@ export default function OpinionsPage() {
           <div
             ref={draftRef}
             className="template-draft"
-            contentEditable={editing && !issued && !viewOnly && !locked}
+            contentEditable={editing && canEditDraft}
             suppressContentEditableWarning
             style={{
               ...DRAFT_DOC_STYLE,
@@ -218,7 +255,7 @@ export default function OpinionsPage() {
             <Text strong style={{ display: 'block', marginBottom: 6 }}>
               {section.title.startsWith(`${index + 1}`) ? section.title : `${index + 1}.  ${section.title.replace(/^\d+\.\s*/, '')}`}
             </Text>
-            {editing && !issued && !viewOnly && !locked ? (
+            {editing && canEditDraft ? (
               <TextArea
                 rows={3}
                 value={section.body}
@@ -235,18 +272,9 @@ export default function OpinionsPage() {
         ))
       )}
 
-      {viewOnly ? (
-        <Button
-          onClick={() =>
-            locked
-              ? navigate(`/opinion-requests/${opinionRequestId}/saved-drafts`)
-              : navigate(`/opinion-requests/${opinionRequestId}/opinions/${opinionId}`)
-          }
-        >
-          Back
-        </Button>
-      ) : !issued && !locked ? (
+      {canEditDraft ? (
         <Space>
+          <Button onClick={() => navigate(`/opinion-requests/${opinionRequestId}`)}>Back</Button>
           <Button
             onClick={() => {
               if (editing && savedHtml) setDraftHtml(savedHtml);
@@ -265,7 +293,13 @@ export default function OpinionsPage() {
           </Button>
         </Space>
       ) : (
-        <Button onClick={() => navigate(`/opinion-requests/${opinionRequestId}/saved-drafts`)}>
+        <Button
+          onClick={() =>
+            requestedViewOnly && !locked
+              ? navigate(`/opinion-requests/${opinionRequestId}/opinions/${opinionId}`)
+              : navigate(`/opinion-requests/${opinionRequestId}/saved-drafts`)
+          }
+        >
           Back
         </Button>
       )}
@@ -285,13 +319,17 @@ export default function OpinionsPage() {
         </div>
       )}
 
-      {viewOnly && underReview && canReview && (
-        <div style={{ marginTop: 32 }}>
+      {underReview && canReview && (
+        <div style={{ marginTop: 24 }}>
+          <Button
+            type="primary"
+            loading={approveMutation.isPending}
+            onClick={() => approveMutation.mutate()}
+            style={{ marginBottom: 24 }}
+          >
+            Approve
+          </Button>
           <Title level={5}>Observation points</Title>
-          <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-            If this draft is not acceptable, write the points here. The draft will stay on the
-            request as locked, and a new draft can be generated later.
-          </Text>
           <TextArea
             rows={4}
             value={observations}
@@ -308,6 +346,23 @@ export default function OpinionsPage() {
             Save observations and lock draft
           </Button>
         </div>
+      )}
+
+      {opinion.status === 'APPROVED' && canReview && (
+        <div style={{ marginTop: 24 }}>
+          <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+            This draft is approved. Issue it to complete the opinion request.
+          </Text>
+          <Button type="primary" loading={issueMutation.isPending} onClick={() => issueMutation.mutate()}>
+            Issue
+          </Button>
+        </div>
+      )}
+
+      {opinion.status === 'ISSUED' && (
+        <Text type="secondary" style={{ display: 'block', marginTop: 24 }}>
+          This opinion has been issued.
+        </Text>
       )}
     </>
   );

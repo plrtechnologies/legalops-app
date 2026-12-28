@@ -57,6 +57,12 @@ export default function SavedDraftsPage() {
   const drafts = (opinions ?? []).filter(
     (row) => row.aiGenerated || row.finalOpinion || row.content,
   );
+  const reviewInProgress = drafts.some(
+    (row) =>
+      row.status === 'SUBMITTED_FOR_REVIEW' ||
+      row.status === 'APPROVED' ||
+      row.status === 'ISSUED',
+  );
 
   const submitMutation = useMutation({
     mutationFn: (opinionId: string) => opinionsApi.submit(id!, opinionId),
@@ -148,12 +154,12 @@ export default function SavedDraftsPage() {
                 <Button
                   disabled={row.status === 'CHANGES_REQUESTED'}
                   onClick={() =>
-                    navigate(`/opinion-requests/${id}/opinions/${row.id}?view=1`)
+                    navigate(`/opinion-requests/${id}/opinions/${row.id}`)
                   }
                 >
                   Open
                 </Button>
-                {row.status === 'DRAFT' && (
+                {row.status === 'DRAFT' && !reviewInProgress && (
                   <Button
                     type="primary"
                     loading={submitMutation.isPending}
@@ -167,11 +173,12 @@ export default function SavedDraftsPage() {
           },
         ]}
       />
-      <Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
+      <Text type="secondary" style={{ display: 'block', marginTop: 8, marginBottom: 16 }}>
         Open shows the saved wording. Submit for review sends a saved draft to the advocate.
         If the advocate is not satisfied, observation points are stored on that draft and the
         draft stays locked.
       </Text>
+      <Button onClick={() => navigate(`/opinion-requests/${id}`)}>Back</Button>
     </>
   );
 }

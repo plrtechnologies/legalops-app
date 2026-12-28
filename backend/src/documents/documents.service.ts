@@ -11,6 +11,7 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import type { AuditContext } from '../audit-logs/audit-context';
 import { v4 as uuidv4 } from 'uuid';
 import * as path from 'path';
+import { extractWordHtml, isWordDocument } from '../common/extract-word-text';
 
 @Injectable()
 export class DocumentsService {
@@ -116,6 +117,32 @@ export class DocumentsService {
     const doc = await this.repo.findOne({ where: { id: documentId, tenantId } });
     if (!doc) throw new NotFoundException('Document not found');
     return this.storage.getSignedUrl(doc.storagePath, 3600);
+  }
+
+  async getFile(
+    tenantId: string,
+    documentId: string,
+  ): Promise<{ buffer: Buffer; mimeType: string; filename: string }> {
+    const doc = await this.repo.findOne({ where: { id: documentId, tenantId } });
+    if (!doc) throw new NotFoundException('Document not found');
+    const buffer = await this.storage.download(doc.storagePath);
+    return {
+      buffer,
+      mimeType: doc.mimeType || 'application/octet-stream',
+      filename: doc.originalFilename || 'document',
+    };
+  }
+
+  async getPreview(
+    tenantId: string,
+    documentId: string,
+  ): Promise<{ filename: string; mimeType: string; kind: 'html' | 'file'; html?: string }> {
+    const file = await this.getFile(tenantId, documentId);
+    if (isWordDocument(file.filename, file.mimeType) && file.filename.toLowerCase().endsWith('.docx')) {
+      const html = await extractWordHtml(file.buffer);
+      return { filename: file.filename, mimeType: file.mimeType, kind: 'html', html };
+    }
+    return { filename: file.filename, mimeType: file.mimeType, kind: 'file' };
   }
 
   async remove(tenantId: string, documentId: string, audit: AuditContext): Promise<void> {

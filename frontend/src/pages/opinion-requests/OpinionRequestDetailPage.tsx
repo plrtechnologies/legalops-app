@@ -136,6 +136,18 @@ export default function OpinionRequestDetailPage() {
     requiredDocuments.length > 0 &&
     requiredDocuments.every((name) => uploadedLabels.has(normalizeName(name)));
 
+  const opinionRows = (opinions as { id: string; status: string; version?: number }[] | undefined) ?? [];
+  const draftOpinion = opinionRows.find((o) => o.status === 'DRAFT');
+  const latestOpinion = opinionRows[0];
+  const reviewOpinion =
+    opinionRows.find((o) => o.status === 'SUBMITTED_FOR_REVIEW') ??
+    opinionRows.find((o) => o.status === 'APPROVED' || o.status === 'ISSUED');
+  const draftAlreadyPrepared = Boolean(draftOpinion || reviewOpinion);
+  const canGenerateDraft =
+    allRequiredUploaded &&
+    !draftAlreadyPrepared &&
+    (!latestOpinion || latestOpinion.status === 'CHANGES_REQUESTED');
+
   const uploadMutation = useMutation({
     mutationFn: ({ file, documentType, documentLabel }: { file: File; documentType: string; documentLabel: string }) => {
       const fd = new FormData();
@@ -155,12 +167,9 @@ export default function OpinionRequestDetailPage() {
 
   const generateMutation = useMutation({
     mutationFn: async () => {
-      const existing =
-        (opinions as { id: string; status: string }[] | undefined)?.find((o) => o.status === 'DRAFT') ??
-        (opinions as { id: string }[] | undefined)?.[0];
-      if (existing) {
-        await opinionsApi.generateDraft(id!, existing.id);
-        return existing.id;
+      if (draftOpinion) {
+        await opinionsApi.generateDraft(id!, draftOpinion.id);
+        return draftOpinion.id;
       }
       const created = await opinionsApi.create(id!, {});
       await opinionsApi.generateDraft(id!, created.data.id);
@@ -251,6 +260,7 @@ export default function OpinionRequestDetailPage() {
             {req.status.replace(/_/g, ' ')}
           </Tag>
         </Title>
+        <Button onClick={() => navigate('/opinion-requests')}>Back</Button>
       </Space>
 
       <Descriptions bordered size="small" column={2} style={{ marginBottom: 24 }}>
@@ -318,13 +328,40 @@ export default function OpinionRequestDetailPage() {
         <Button
           type="primary"
           icon={<RobotOutlined />}
-          disabled={!allRequiredUploaded}
+          disabled={!canGenerateDraft}
           loading={generateMutation.isPending}
           onClick={() => generateMutation.mutate()}
         >
           Generate AI draft
         </Button>
+        {(reviewOpinion || draftOpinion || latestOpinion) && (
+          <Button
+            type={reviewOpinion ? 'primary' : 'default'}
+            onClick={() => {
+              const target = reviewOpinion ?? draftOpinion ?? latestOpinion;
+              if (!target) return;
+              navigate(`/opinion-requests/${id}/opinions/${target.id}`);
+            }}
+          >
+            Open draft
+          </Button>
+        )}
+        {opinionRows.length > 0 && (
+          <Button onClick={() => navigate(`/opinion-requests/${id}/saved-drafts`)}>
+            Saved drafts
+          </Button>
+        )}
       </Space>
+
+      {reviewOpinion && (
+        <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+          {reviewOpinion.status === 'ISSUED'
+            ? 'This opinion has been issued. Open the draft to read the issued wording.'
+            : reviewOpinion.status === 'APPROVED'
+              ? 'This draft is approved. Open it to issue the opinion.'
+              : 'This request is under review. Open the draft to approve it, or to record observation points.'}
+        </Text>
+      )}
 
       {!requiredDocuments.length && (
         <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>

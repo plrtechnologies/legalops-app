@@ -145,6 +145,18 @@ export class OpinionRequestsService {
          AND NOT EXISTS (SELECT 1 FROM documents d WHERE d."opinionRequestId" = r.id)`,
       [tenantId],
     );
+    await this.repo.query(
+      `UPDATE opinion_requests r
+       SET status = 'UNDER_REVIEW'
+       WHERE r."tenantId" = $1
+         AND r.status NOT IN ('UNDER_REVIEW', 'FINAL', 'REJECTED')
+         AND EXISTS (
+           SELECT 1 FROM opinions o
+           WHERE o."opinionRequestId" = r.id
+             AND o.status = 'SUBMITTED_FOR_REVIEW'
+         )`,
+      [tenantId],
+    );
     return this.repo.find({
       where: { tenantId },
       order: { createdAt: 'DESC' },
@@ -158,7 +170,30 @@ export class OpinionRequestsService {
       relations: ['bankClient', 'endCustomer', 'template', 'documents', 'opinions', 'assignedLawyer', 'createdBy'],
     });
     if (!r) throw new NotFoundException('Opinion request not found');
+    await this.healStatusFromOpinions(tenantId, id, r);
     return r;
+  }
+
+  async healStatusFromOpinions(
+    tenantId: string,
+    id: string,
+    request?: OpinionRequest,
+  ): Promise<void> {
+    const r = request ?? (await this.repo.findOne({ where: { id, tenantId }, relations: ['opinions'] }));
+    if (!r || r.status === OpinionRequestStatus.FINAL || r.status === OpinionRequestStatus.REJECTED) return;
+    const opinions = r.opinions ?? [];
+    if (opinions.some((opinion) => opinion.status === 'ISSUED')) {
+      r.status = OpinionRequestStatus.FINAL;
+      await this.repo.save(r);
+      return;
+    }
+    if (
+      opinions.some((opinion) => opinion.status === 'SUBMITTED_FOR_REVIEW') &&
+      r.status !== OpinionRequestStatus.UNDER_REVIEW
+    ) {
+      r.status = OpinionRequestStatus.UNDER_REVIEW;
+      await this.repo.save(r);
+    }
   }
 
   async updateStatus(

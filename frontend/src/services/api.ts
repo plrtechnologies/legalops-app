@@ -83,6 +83,12 @@ export const documentsApi = {
     }),
   getSignedUrl: (opinionRequestId: string, docId: string) =>
     api.get(`/api/v1/opinion-requests/${opinionRequestId}/documents/${docId}/signed-url`),
+  getPreview: (opinionRequestId: string, docId: string) =>
+    api.get(`/api/v1/opinion-requests/${opinionRequestId}/documents/${docId}/preview`),
+  getFile: (opinionRequestId: string, docId: string) =>
+    api.get(`/api/v1/opinion-requests/${opinionRequestId}/documents/${docId}/file`, {
+      responseType: 'blob',
+    }),
   remove: (opinionRequestId: string, docId: string) =>
     api.delete(`/api/v1/opinion-requests/${opinionRequestId}/documents/${docId}`),
 };

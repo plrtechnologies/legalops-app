@@ -62,6 +62,16 @@ export class AiService {
     if (opinion.status !== OpinionStatus.DRAFT) {
       throw new BadRequestException('Can only generate draft for opinions in DRAFT status');
     }
+    const submitted = await this.opinionRepo.findOne({
+      where: {
+        tenantId,
+        opinionRequestId: opinion.opinionRequestId,
+        status: OpinionStatus.SUBMITTED_FOR_REVIEW,
+      },
+    });
+    if (submitted) {
+      throw new BadRequestException('A draft is already submitted for review');
+    }
 
     const request = await this.requestRepo.findOne({
       where: { id: opinion.opinionRequestId, tenantId },
