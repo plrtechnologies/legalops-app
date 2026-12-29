@@ -32,9 +32,26 @@ export default function UsersPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: (values: Record<string, unknown>) => usersApi.create(values),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['users'] }); setModalOpen(false); form.resetFields(); message.success('User created'); },
-  });
+  mutationFn: (values: Record<string, unknown>) =>
+    usersApi.create(values),
+
+  onSuccess: () => {
+    qc.invalidateQueries({ queryKey: ['users'] });
+    setModalOpen(false);
+    form.resetFields();
+    message.success('User created successfully');
+  },
+
+  onError: (error: any) => {
+    const errorMessage = error.response?.data?.message;
+
+    message.error(
+      Array.isArray(errorMessage)
+        ? errorMessage.join(', ')
+        : errorMessage || 'Failed to create user',
+    );
+  },
+});
 
   const updateMutation = useMutation({
     mutationFn: ({ id, ...data }: any) => usersApi.update(id, data),
