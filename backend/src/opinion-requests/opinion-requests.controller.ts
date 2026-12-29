@@ -50,9 +50,9 @@ export class OpinionRequestsController {
     UserRole.PANEL_ADVOCATE,
     UserRole.PARALEGAL,
   )
-  findAll(@CurrentUser() user: User) {
-    return this.service.findAll(user.tenantId);
-  }
+  findAll(@Req() req: Request, @CurrentUser() user: User) {
+  return this.service.findAll(user.tenantId, this.audit(req, user));
+}
 
   @Get(':id')
   @Roles(
@@ -62,9 +62,9 @@ export class OpinionRequestsController {
     UserRole.PANEL_ADVOCATE,
     UserRole.PARALEGAL,
   )
-  findOne(@CurrentUser() user: User, @Param('id') id: string) {
-    return this.service.findOne(user.tenantId, id);
-  }
+  findOne(@Req() req: Request, @CurrentUser() user: User, @Param('id') id: string) {
+  return this.service.findOne(user.tenantId, id, this.audit(req, user));
+}
 
   @Patch(':id/status')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FIRM_ADMIN, UserRole.SENIOR_ADVOCATE)

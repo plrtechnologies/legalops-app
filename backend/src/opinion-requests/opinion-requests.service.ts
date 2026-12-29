@@ -84,6 +84,8 @@ export class OpinionRequestsService {
       entityType: 'opinion_request',
       entityId: saved.id,
       action: 'CREATED',
+      module: 'OPINION_REQUESTS',
+      status: 'SUCCESS',
       newValues: {
         referenceNumber: dto.referenceNumber,
         status: saved.status,
@@ -99,20 +101,55 @@ export class OpinionRequestsService {
     return saved;
   }
 
-  findAll(tenantId: string): Promise<OpinionRequest[]> {
-    return this.repo.find({
+  async findAll(
+  tenantId: string,
+  audit: AuditContext,
+): Promise<OpinionRequest[]> {
+    const requests = await this.repo.find({
       where: { tenantId },
       order: { createdAt: 'DESC' },
       relations: ['bankClient', 'endCustomer', 'assignedLawyer', 'createdBy'],
     });
+    for (const request of requests) {
+  await this.auditLogs.record({
+    tenantId,
+    entityType: 'opinion_request',
+    entityId: request.id,
+    action: 'VIEWED',
+    module: 'OPINION_REQUESTS',
+    status: 'SUCCESS',
+    userId: audit.userId,
+    userEmail: audit.userEmail,
+    ipAddress: audit.ipAddress,
+  });
+}
+
+return requests;
   }
 
-  async findOne(tenantId: string, id: string): Promise<OpinionRequest> {
+  async findOne(
+  tenantId: string,
+  id: string,
+  audit?: AuditContext,
+): Promise<OpinionRequest> {
     const r = await this.repo.findOne({
       where: { id, tenantId },
       relations: ['bankClient', 'endCustomer', 'template', 'documents', 'opinions', 'assignedLawyer', 'createdBy'],
     });
     if (!r) throw new NotFoundException('Opinion request not found');
+    if (audit) {
+  await this.auditLogs.record({
+    tenantId,
+    entityType: 'opinion_request',
+    entityId: id,
+    action: 'VIEWED',
+    module: 'OPINION_REQUESTS',
+    status: 'SUCCESS',
+    userId: audit.userId,
+    userEmail: audit.userEmail,
+    ipAddress: audit.ipAddress,
+  });
+}
     return r;
   }
 
@@ -131,7 +168,18 @@ export class OpinionRequestsService {
       tenantId,
       entityType: 'opinion_request',
       entityId: id,
-      action: 'STATUS_CHANGED',
+      action:
+  status === OpinionRequestStatus.DOCUMENTS_PENDING
+    ? 'SUBMITTED'
+    : status === OpinionRequestStatus.OPINION_DRAFTED
+      ? 'DRAFTED'
+      : status === OpinionRequestStatus.FINAL
+        ? 'APPROVED'
+        : status === OpinionRequestStatus.REJECTED
+          ? 'REJECTED'
+          : 'STATUS_CHANGED',
+      module: 'OPINION_REQUESTS',
+      status: 'SUCCESS',
       oldValues: { status: previous },
       newValues: { status },
       userId: audit.userId,
@@ -163,6 +211,8 @@ export class OpinionRequestsService {
       entityType: 'opinion_request',
       entityId: id,
       action: 'ASSIGNED',
+      module: 'OPINION_REQUESTS',
+      status: 'SUCCESS',
       oldValues: { assignedLawyerId: previous ?? null },
       newValues: { assignedLawyerId: lawyerId },
       userId: audit.userId,
@@ -175,16 +225,24 @@ export class OpinionRequestsService {
 
   async remove(tenantId: string, id: string, audit: AuditContext): Promise<void> {
     const r = await this.findOne(tenantId, id);
-    await this.auditLogs.record({
-      tenantId,
-      entityType: 'opinion_request',
-      entityId: id,
-      action: 'DELETED',
-      oldValues: { referenceNumber: r.referenceNumber, status: r.status },
-      userId: audit.userId,
-      userEmail: audit.userEmail,
-      ipAddress: audit.ipAddress,
-    });
-    await this.repo.remove(r);
+    const oldValues = {
+  referenceNumber: r.referenceNumber,
+  status: r.status,
+};
+
+await this.repo.remove(r);
+
+await this.auditLogs.record({
+  tenantId,
+  entityType: 'opinion_request',
+  entityId: id,
+  action: 'DELETED',
+  module: 'OPINION_REQUESTS',
+  status: 'SUCCESS',
+  oldValues,
+  userId: audit.userId,
+  userEmail: audit.userEmail,
+  ipAddress: audit.ipAddress,
+});
   }
 }
